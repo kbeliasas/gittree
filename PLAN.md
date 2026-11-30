@@ -431,7 +431,18 @@ Scope controls: branch (the default branch, or all refs), date range, excluded p
   path and when they were last opened; ✕ takes a repository off Recent. A folder that isn't a repository says how
   many it holds and offers "Add as a scan root". Suggestions don't look inside the home folder's own folders or
   mounted disks while you type `~/` or `/Volumes/` (macOS would ask for permission).
-- Cmd+K palette: repos, branches, tags, commits by SHA, files.
+- Cmd+K palette (M4; ⌘K on a Mac, where Ctrl+K stays "delete to end of line" in text fields; Ctrl+K elsewhere;
+  **Go to…** in the header), on every page: hand-rolled like the Branches picker. Lists repositories (recent and
+  scanned), branches and tags (Enter selects the commit they point at, Shift+Enter focuses a branch: the user's
+  pick), commits (a 4+ hex hash prefix, or every typed word in the subject, newest of about equal matches first;
+  up to 20), HEAD's files (a `path:` search, glob characters escaped, until M6's file view) and actions: Fetch
+  (Stop while it runs; only with remotes), Reload, Date/Topo order, First-parent (f), Topology only (t),
+  Branches… (b, opens the picker) and Settings. With nothing typed: recent picks (per repository, in the
+  browser's localStorage; the user's pick), the actions and recent repositories. Ranking: names, paths and
+  actions match fuzzily (letters in order; runs and word starts score, a substring always beats scattered
+  letters, letters strewn over a long text don't count); a repository's path only as one piece; an action named
+  in full beats a repository of the same name; kinds are ordered by their best match. Declined extras: kind
+  prefixes (`>`, `@`, `#`, `/`), more actions (copy hash, open on the hosting site, diff options, Rescan).
 - CLI: `gittree [path] [--port N] [--new] [--no-open]`. A second invocation reuses the running instance: it reads
   `~/.config/gittree/server.json` (mode 600: pid, port, a secret for the CLI, a build hash, the version), hands
   its path to `POST /cli/open` and opens the one-time link it gets back (valid for 10 minutes; a signed-in
@@ -528,7 +539,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M1 | Graph — **done** | Paged graph endpoint (newest 10k + "N older not shown" notice), lane-layout worker, virtualized list, ref badges, hover, selection, keyboard, URL state, branch focus (badge click), commit summary panel from graph data | L |
 | M2 | Details & diffs — **done** | Details panel (full message, author/committer, merged commits marked in the graph, contained-in, Jira links from the config file, link to the hosting service), file list per parent or conflict resolutions (`--cc`), diff viewer (split/unified, Shiki, word diff, folding, ignore whitespace, large-diff gate), diff keys | M |
 | M3 | Search & focus — **done** | Filter bar + syntax, path/content search, dim/hide, branch visibility, first-parent, topology only. Landed as three pull requests in sequence: (1) search bar, in-browser filters, dim/hide, suggestions, negation, Jira ticket list; (2) `path:` / `content:` / `regex:` on the server, `path:` suggestions; (3) Branches picker and badge menu, first-parent, topology only with +N, keys f / t / b | L |
-| M4 | Repos & fetch — **2 of 3 done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Lands as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh — **done**; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher (header menu + home page, path suggestions, remove from Recent, folder → scan root), single instance (`--new`), the home page when started outside a repository — **done**; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) | M |
+| M4 | Repos & fetch — **done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Landed as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher (header menu + home page, path suggestions, remove from Recent, folder → scan root), single instance (`--new`), the home page when started outside a repository; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) and recent picks | M |
 | M5 | Branches | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link | M |
 | M6 | File history & blame | File finder, history across renames, blame with age tint, blame-before-change | M |
 | M7 | Stats | Numstat cache, four stats views, click-through to history | L |

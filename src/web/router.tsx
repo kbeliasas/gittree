@@ -4,6 +4,7 @@ import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect
 import { Centered, ErrorScreen } from './components/Screens.tsx';
 import { HistoryView } from './features/history/HistoryView.tsx';
 import { RepoLayout } from './features/repo/RepoLayout.tsx';
+import { CommandPalette } from './features/palette/CommandPalette.tsx';
 import { HomePage } from './features/repos/HomePage.tsx';
 import { RepoSettingsView, SettingsPage } from './features/settings/SettingsView.tsx';
 import { healthQuery, queryClient, repoInfoQuery } from './lib/queries.ts';
@@ -12,7 +13,13 @@ import { parseSearch, stringifySearch, validateHistorySearch } from './lib/searc
 export type { HistorySearch } from './lib/search.ts';
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  component: Outlet,
+  // The Cmd+K palette works on every page.
+  component: () => (
+    <>
+      <Outlet />
+      <CommandPalette />
+    </>
+  ),
   errorComponent: ({ error }) => <ErrorScreen error={error} />,
   notFoundComponent: () => <Centered title="Page not found" />,
 });

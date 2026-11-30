@@ -142,3 +142,14 @@ test("A remote that fails shows git's message", async () => {
     git(work, 'remote', 'remove', 'zz-broken');
   }
 });
+
+test('The Cmd+K palette runs Fetch too', async () => {
+  await expect(async () => {
+    if (!(await page.getByRole('dialog', { name: 'Command palette' }).isVisible())) await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.getByRole('combobox', { name: 'Go to, or run' })).toBeFocused({ timeout: 1_000 });
+  }).toPass();
+  await page.getByRole('combobox', { name: 'Go to, or run' }).fill('fetch');
+  await expect(page.getByRole('group', { name: 'Actions' }).getByRole('option').first()).toHaveText(/^Fetch/);
+  await page.keyboard.press('Enter');
+  await expect(status()).toHaveText('fetched just now · nothing new');
+});

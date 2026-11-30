@@ -6,7 +6,7 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
 > **Status:** early development (v0.1.0). The History view (commit graph, search, graph views, commit details and
-> diffs) works, and so do Fetch, Settings and switching between repositories. The Cmd+K palette, the Branches
+> diffs) works, and so do Fetch, Settings, switching between repositories and the Cmd+K palette. The Branches
 > view, File history & blame and Stats come next; see the [roadmap](#roadmap).
 
 - [Features](#features)
@@ -153,6 +153,12 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 
 ### Getting around
 
+- **⌘K** (Ctrl+K on Linux and Windows), or **Go to…** in the header, opens the palette. Type to go to a
+  repository, a branch or tag, a commit (by hash or by words of its subject) or a file, or to run an action:
+  Fetch, Reload, Date/Topo order, First-parent, Topology only, Branches and Settings. A branch or tag selects
+  the commit it points at; Shift+Enter focuses the branch instead. A file searches the history with `path:` (a
+  view of its own arrives with File history & blame). With nothing typed, the palette lists what you picked
+  recently in this repository.
 - Fully usable from the keyboard; see [Keyboard shortcuts](#keyboard-shortcuts).
 - The URL holds the view: selected commit, graph order, focused branch, search, comparison and open diff. A reload keeps
   your place, and the browser's Back and Forward buttons retrace your exploration
@@ -261,7 +267,8 @@ does your split/unified choice, which browsers store per port.
 
 The left column lists the views. **History** and **Settings** work today; the others show the milestone they
 arrive in. The header shows the repository (click its name to switch), the checked-out branch and flags such as
-*shallow clone*; on the right, when the repository was last fetched, **Fetch** and **Refresh**.
+*shallow clone*; on the right, **Go to…** (the palette, ⌘K), when the repository was last fetched, **Fetch** and
+**Refresh**.
 
 1. **Read the topology.** Hover commits to follow their branch lines, and hold Alt/⌥ to see a commit's
    ancestors. Switch between **Date** and **Topo** order in the toolbar.
@@ -282,6 +289,8 @@ arrive in. The header shows the repository (click its name to switch), the check
    switch branches in a terminal meanwhile, a banner offers to reload when you come back to the tab.
 9. **Switch repositories.** Click the repository's name in the header, then a recent or scanned repository, or
    type the path of another one.
+10. **Jump anywhere.** Press ⌘K and type a few letters of a branch, tag, commit, file or repository, or of an
+    action such as First-parent.
 
 ### URL parameters
 
@@ -311,6 +320,7 @@ link works for the repositories gittree lists: recent ones and those in your sca
 
 | Key | Action |
 |---|---|
+| <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Linux and Windows) | Open the palette, on every page |
 | <kbd>↓</kbd> <kbd>↑</kbd> or <kbd>j</kbd> <kbd>k</kbd> | Next / previous commit |
 | <kbd>PageDown</kbd> <kbd>PageUp</kbd> | 20 commits down / up |
 | <kbd>Home</kbd> <kbd>End</kbd> | Top / bottom of the list |
@@ -333,6 +343,15 @@ link works for the repositories gittree lists: recent ones and those in your sca
 | <kbd>Tab</kbd> | Complete with the chosen (or first) suggestion |
 | <kbd>Enter</kbd> | Take the chosen suggestion; without one, jump to the first match |
 | <kbd>Esc</kbd> | Close the suggestions; again to go back to the commit list |
+
+In the palette:
+
+| Key | Action |
+|---|---|
+| <kbd>↓</kbd> <kbd>↑</kbd> | Choose |
+| <kbd>Enter</kbd> | Go there, or run the action |
+| <kbd>Shift</kbd> <kbd>Enter</kbd> | On a branch: focus it instead of only selecting its commit |
+| <kbd>Esc</kbd> | Close the palette |
 
 In the repository menu (click the repository's name in the header) and on the home page:
 
@@ -375,6 +394,7 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click a branch or tag in the fetch result | Select the commit it points at now |
 | Click **Refresh**, or **Reload** in the "History changed" banner | Load branches, tags and HEAD again after work elsewhere |
 | Click the repository's name in the header | Switch to a recent or scanned repository, or open one by its path |
+| Click **Go to…** in the header | Open the palette |
 | Click ✕ next to a recent repository | Take it off the Recent list |
 
 ## Configuration
@@ -578,7 +598,7 @@ src/
   server/      CLI (and its hand-off to a running gittree), Fastify app, security guard, git runner and
                parsers, repository registry (recents, scan roots), settings, routes
   web/         React app: graph layout worker, History view, search, commit details, diff viewer, fetch,
-               repository menu and home page, Settings
+               repository menu and home page, Settings, Cmd+K palette
 test/
   fixtures/    builder for the fixture repositories
   graph/       lane-layout snapshots, one per fixture and graph order
@@ -601,7 +621,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M1 Graph | Commit graph and lane layout, hover and branch focus, keyboard navigation, URL state |
 | ✅ | M2 Details & diffs | Commit details, file lists, diff viewer, conflict resolutions, Jira and hosting links |
 | ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
-| 🚧 | M4 Repos & fetch | ✅ Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh. ✅ Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree. Next: the Cmd+K palette |
+| ✅ | M4 Repos & fetch | Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh; Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree; the Cmd+K palette |
 | | M5 Branches | Stale, merged and upstream-gone branches with ahead/behind counts and copyable cleanup commands |
 | | M6 File history & blame | File finder, history across renames, blame tinted by age |
 | | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |

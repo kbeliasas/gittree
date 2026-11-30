@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 
 import { healthQuery } from '../../lib/queries.ts';
+import { PaletteButton } from '../palette/PaletteButton.tsx';
 import { RepoPicker } from './RepoPicker.tsx';
 
 const route = getRouteApi('/');
@@ -33,6 +34,7 @@ export function AppHeader({ version }: { version: string | null }) {
         gittree
       </Link>
       <div className="ml-auto flex items-center gap-3">
+        <PaletteButton />
         <Link
           to="/settings"
           className="rounded px-2 py-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"

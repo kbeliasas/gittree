@@ -16,6 +16,7 @@ import { isApplied, parseQuery, SERVER_KEYS, toggleJira, type QueryMatch, type T
 import type { HistorySearch } from '../../lib/search.ts';
 import { DetailsPanel } from '../details/DetailsPanel.tsx';
 import { DiffPanel } from '../diff/DiffPanel.tsx';
+import { takeBranchesRequest, usePalette } from '../palette/store.ts';
 import { setShownSnapshot } from '../repo/freshness.ts';
 import { SearchBar } from '../search/SearchBar.tsx';
 import { TicketList } from '../search/TicketList.tsx';
@@ -218,6 +219,11 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
   }, [query, match, found.server.progress, selected, select]);
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  // The palette's "Branches…" (also from another page: taken once the history shows).
+  const branchesRequested = usePalette((state) => state.branchesRequested);
+  useEffect(() => {
+    if (branchesRequested && takeBranchesRequest()) setPickerOpen(true);
+  }, [branchesRequested]);
   const setPicks = useCallback((picks: BranchPicks) => update(picksSearch(picks)), [update]);
   const [badgeMenu, setBadgeMenu] = useState<BadgeMenuAt | null>(null);
   const closeBadgeMenu = useCallback(() => setBadgeMenu(null), []);

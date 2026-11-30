@@ -14,7 +14,8 @@ updated: 2026-11-30
   (`~/.local/bin` here). Node runs the link's real path, so `findWebRoot` and runtime deps resolve inside the repo.
   After code changes, `pnpm build` again; no re-link needed.
 - **Playwright doesn't type-check specs**, and the root tsconfig has no DOM lib: a DOM type name such as
-  `HTMLInputElement` in `test/e2e` passes Playwright but breaks `pnpm typecheck`. Run typecheck after editing specs;
+  `HTMLInputElement` in `test/e2e` passes Playwright but breaks `pnpm typecheck`. A global shortcut (⌘K) pressed right
+  after `page.goto` can beat the app's key listener: press it inside `expect(…).toPass()` until the dialog shows. Run typecheck after editing specs;
   check DOM properties structurally (`'selectionStart' in el`). `pnpm exec playwright test` runs the last build:
   `pnpm test:e2e <spec>` rebuilds first.
 - TanStack Query 5.108 exports `streamedQuery` only as `experimental_streamedQuery`.
