@@ -41,7 +41,8 @@ for repos over 10k commits.
 ## 3. Core flows
 
 1. **Open.** `gittree ~/code/shop` → History opens with HEAD selected. If gittree is already running, the CLI hands
-   the path to it and opens a tab instead of starting a second server.
+   the path to it and opens a tab instead of starting a second server. Outside a repository, the home page lists
+   recent and scanned repositories; the repository's name in the header switches between them.
 2. **Read the topology.** Hover a commit → its branch line lights up and the rest dims. Click a merge →
    "Merged feature/login: 12 commits over 3 days", with those commits highlighted. *Topology only* collapses history
    to branch tips, tags, forks and merges; *First-parent* shows main as a sequence of merges.
@@ -144,7 +145,7 @@ Node server · Fastify
   │
   │  spawn `git` (allowlisted read commands + fetch) · no shell · GIT_OPTIONAL_LOCKS=0
   ▼
-git CLI → .git on disk        ~/.config/gittree (settings, recents)   ~/.cache/gittree (numstat cache)
+git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.json)   ~/.cache/gittree (numstat cache)
 ```
 
 - **git CLI, not a JS git library.** It is the fastest and most complete option (commit-graph files, packfiles,
@@ -198,12 +199,15 @@ git CLI → .git on disk        ~/.config/gittree (settings, recents)   ~/.cache
 Ahead/behind counts, "merged?", "contained in", children and merged-commit lists are computed in the browser's
 worker from the commit graph — no extra git calls.
 
-Endpoints (`:id` is a short hash of the repo's absolute path; the client never sends raw paths except when adding
-a repo):
+Endpoints (`:id` is a short hash of the repo's absolute path, resolved only for repositories gittree lists:
+opened since it started, recent, or in a scan root; the client sends raw paths only to open a repository or to
+complete one):
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/repos` · `POST /api/repos {path}` | Recents + scanned repos · validate (`rev-parse --show-toplevel`) and add |
+| `GET /api/repos` · `POST /api/repos {path}` | Recent repositories (newest first) and the scan roots' others (by name), each root's count or problem · open a typed path (`~` allowed): the repository it is in (now recent), or a folder with the number of repositories in it (not searched for the home folder or a disk's root) and whether it is a scan root; 400 `path_not_found` / `not_a_directory` |
+| `POST /api/repos/:id/open` · `DELETE /api/recents/:id` · `POST /api/scan` | The repository's page opened: first in Recent · take it off Recent · scan the scan roots again (answers the new list) |
+| `GET /api/fs/dirs?path` | Folder names that complete a typed path (hidden ones once their dot is typed), each marked if it is a repository; never files |
 | `GET /api/repos/:id/graph?order=date\|topo&limit&cursor` | Snapshot id, HEAD, default branch, refs, commits — one page (default 10,000 commits); `page.next` continues it |
 | `GET /api/repos/:id/snapshot` | `{ snapshot }`: the current refs snapshot (focus check, Refresh) |
 | `GET /api/repos/:id/messages?order&limit` | Message bodies (after the subject) of the graph's first page, by hash, for search |
@@ -214,7 +218,8 @@ a repo):
 | `GET /api/repos/:id/tree?at` · `file-history?path&at` · `blame?path&at&ws&moves` | File list (M3, for `path:` suggestions) · commits + rename points · line ranges → commit |
 | `GET /api/repos/:id/stats?ref&since&until` | The four stats datasets |
 | `POST /api/repos/:id/fetch` | NDJSON (like search): progress events (remote, phase, percent), then `done` (changed refs, last fetch time) or `error` (git's message, a hint, refs changed before the failure); git stops when the client disconnects. 409 `fetch_running` (one per repository) or `no_remotes` before streaming |
-| `GET` / `PUT /api/settings` | Scan roots, Jira, thresholds, excluded paths (M2: `GET` only, Jira only) |
+| `GET` / `PUT /api/settings` · `POST /api/settings/scan-roots {path}` | config.json: scan roots and Jira (thresholds with M5, excluded paths with M7) and the file's revision · Save: validated per field (400 `invalid_settings` with `fields`), 409 `settings_changed` when the file changed since that revision, 409 `config_invalid` when it isn't a JSON object; other keys are kept · add one scan root and scan it |
+| `POST /cli/open {path}` | Only for a second `gittree` (bearer secret from server.json; browser requests refused): opens the path and answers a fresh one-time sign-in link to it |
 
 Graph payload:
 
@@ -400,19 +405,41 @@ Scope controls: branch (the default branch, or all refs), date range, excluded p
 - Known project keys avoid false positives like `UTF-8`, `SHA-256`, `ISO-8601`; with none configured, a generic
   pattern with a deny-list is used.
 - No Jira API calls in v1 (no tokens needed); issue titles and status could come later.
-- Until the Settings view (M4), `jira.baseUrl` and `jira.projectKeys` are edited by hand in
-  `~/.config/gittree/config.json` (`$XDG_CONFIG_HOME/gittree` when set), read on every request; invalid values are
-  skipped and reported. Keys are detected without it, and link once a base URL is set.
+- Edited in Settings (M4) or by hand in `~/.config/gittree/config.json` (`$XDG_CONFIG_HOME/gittree` when set),
+  read on every request; invalid values in a hand-edited file are skipped and listed in Settings. Keys are
+  detected without it, and link once a base URL is set.
 
 ### Repos, settings, fetch
 
-- `~/.config/gittree/config.json`: scan roots, recents (last 20), Jira, staleness thresholds, excluded paths,
-  per-repo overrides (default branch, Jira keys). Settings never live inside your repos.
-- Scan: async walk of the scan roots (depth 4), skipping `node_modules`, `vendor`, `.venv` and build folders; finds
-  `.git` directories and worktree `.git` files; cached and rescannable.
+- `~/.config/gittree/config.json`: scan roots and Jira (M4), staleness thresholds (M5), excluded paths (M7);
+  per-repo overrides (default branch, Jira keys) aren't planned yet. Settings never live inside your repos. The
+  Settings view edits only scan roots and Jira; gittree writes the file only on Save or "Add as a scan root"
+  (atomically, keeping keys it doesn't know), and Save sends the revision it read so a hand edit made meanwhile
+  isn't overwritten. Next to it: `recents.json` (last 20 opened, newest first; read on every use, so other
+  gittrees and hand edits show up) and `server.json` (see single instance).
+- Scan: async breadth-first walk of each scan root, 4 folders deep, skipping hidden folders, `node_modules`,
+  `bower_components`, `vendor`, `venv`, `__pycache__`, build output (`build`, `dist`, `out`, `target`, `Pods`,
+  `DerivedData`), macOS packages (`.app`, photo and music libraries) and `~/Library`; no symbolic links, nothing
+  inside a repository it found, at most 20,000 folders per root. Finds `.git` directories, worktree and submodule
+  `.git` files and bare `*.git` repositories (HEAD, objects, refs). Scanned when first needed, kept in memory,
+  scanned again on Rescan or when the roots change. No scan roots by default: searching `~` would make macOS ask
+  about Documents, Desktop and Downloads.
+- Repo switcher (M4, the user's pick): the repository's name in the header opens a menu; the home page (`/`,
+  also what `gittree` shows outside a repository) is the same list as a page. One field filters recent and
+  scanned repositories by name or path, or, once it starts with `/` or `~`, completes a path: folder suggestions
+  (a repository is marked), Tab or Enter on a folder goes into it, Enter opens the path as typed. Rows show name,
+  path and when they were last opened; ✕ takes a repository off Recent. A folder that isn't a repository says how
+  many it holds and offers "Add as a scan root". Suggestions don't look inside the home folder's own folders or
+  mounted disks while you type `~/` or `/Volumes/` (macOS would ask for permission).
 - Cmd+K palette: repos, branches, tags, commits by SHA, files.
-- CLI: `gittree [path] [--port N] [--no-open]`. A second invocation reuses the running instance (port and token in
-  `~/.config/gittree/server.json`, mode 600).
+- CLI: `gittree [path] [--port N] [--new] [--no-open]`. A second invocation reuses the running instance: it reads
+  `~/.config/gittree/server.json` (mode 600: pid, port, a secret for the CLI, a build hash, the version), hands
+  its path to `POST /cli/open` and opens the one-time link it gets back (valid for 10 minutes; a signed-in
+  browser just continues), then exits. A server of another build (after `pnpm build`) or one that doesn't answer
+  is left alone: the new CLI starts its own server and takes over `server.json`, which a server removes on exit
+  only while it is still its own. `--new` starts a separate server that neither hands off nor writes
+  `server.json` (also what E2E specs and previews use). Started outside a repository (or pointed at a folder that
+  isn't one), gittree opens the home page with `?folder=`, which says what the folder holds.
 - Fetch: `git fetch --all --prune --progress`, progress streamed, 60 s timeout, then the graph reloads. It never
   prompts — terminal prompts are off and SSH runs in batch mode (unless you configured your own SSH command) — so
   auth problems show as a clear message instead of a hang. `--prune` is what makes "upstream gone" accurate.
@@ -459,7 +486,7 @@ GIT_TREE/
 │   │   └── stats/          # numstat cache + aggregations
 │   └── web/
 │       ├── graph/          # lane layout, focus/filter transforms, worker, SVG renderer, colors
-│       ├── features/       # history, details, diff, branches, files, stats, settings
+│       ├── features/       # history, details, diff, repo (header, fetch), repos (switcher, home), branches, files, stats, settings
 │       └── lib/            # API client, query-syntax parser, shortcuts, Jira matcher
 ├── test/
 │   ├── fixtures/           # script that builds deterministic test repos
@@ -485,8 +512,9 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
   lane 0) plus a snapshot per fixture; parent rewriting for focus modes; query parser; Jira matcher; stats
   aggregations.
 - **Server:** every route against fixtures via Fastify `inject`, plus a **read-only test** that calls every
-  endpoint except fetch and asserts every file of every fixture (refs, index, working tree, object store) is
-  byte-identical afterwards, partial clones included.
+  endpoint except fetch and Settings' Save (opening repositories, recents and scans included) and asserts every
+  file of every fixture (refs, index, working tree, object store) is byte-identical afterwards, partial clones
+  included. The CLI's single instance runs with real processes, each with its own settings folder.
 - **E2E:** open fixture → hover/click → diff; search dim/hide; branch row → focus; blame → commit; stats
   click-through.
 - **Performance budget** (a ~10k-commit public repo): graph interactive < 1.5 s after open · 60 fps scrolling ·
@@ -500,7 +528,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M1 | Graph — **done** | Paged graph endpoint (newest 10k + "N older not shown" notice), lane-layout worker, virtualized list, ref badges, hover, selection, keyboard, URL state, branch focus (badge click), commit summary panel from graph data | L |
 | M2 | Details & diffs — **done** | Details panel (full message, author/committer, merged commits marked in the graph, contained-in, Jira links from the config file, link to the hosting service), file list per parent or conflict resolutions (`--cc`), diff viewer (split/unified, Shiki, word diff, folding, ignore whitespace, large-diff gate), diff keys | M |
 | M3 | Search & focus — **done** | Filter bar + syntax, path/content search, dim/hide, branch visibility, first-parent, topology only. Landed as three pull requests in sequence: (1) search bar, in-browser filters, dim/hide, suggestions, negation, Jira ticket list; (2) `path:` / `content:` / `regex:` on the server, `path:` suggestions; (3) Branches picker and badge menu, first-parent, topology only with +N, keys f / t / b | L |
-| M4 | Repos & fetch — **1 of 3 done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Lands as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh — **done**; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher, single instance, a repo picker when started outside a repository; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) | M |
+| M4 | Repos & fetch — **2 of 3 done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Lands as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh — **done**; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher (header menu + home page, path suggestions, remove from Recent, folder → scan root), single instance (`--new`), the home page when started outside a repository — **done**; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) | M |
 | M5 | Branches | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link | M |
 | M6 | File history & blame | File finder, history across renames, blame with age tint, blame-before-change | M |
 | M7 | Stats | Numstat cache, four stats views, click-through to history | L |
@@ -530,6 +558,7 @@ example, stats before search).
 - Port: random free port (`--port` to pin one)
 - Default branch: `origin/HEAD` → `main` → `master` → `develop`, overridable per repo
 - Graph order: date order
+- Scan roots: none (added in Settings, or from a folder opened in the repository menu); Recent keeps 20
 - Staleness: active < 30 days, aging 30–90, stale > 90
 - Excluded from stats: lockfiles, `dist/`, `build/`, `vendor/`, `*.min.*`, `*.map`
 - Diffs: split on wide screens, unified on narrow ones

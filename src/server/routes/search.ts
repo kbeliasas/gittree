@@ -26,7 +26,7 @@ export function searchRoutes(app: App, options: { git: GitRunner; registry: Repo
   const trees = new LruCache<string, TreePayload>(4);
 
   app.get('/api/repos/:id/search', { schema: { params: RepoParams, querystring: SearchQuery } }, async (request, reply) => {
-    const repo = findRepo(registry, request.params.id);
+    const repo = await findRepo(registry, request.params.id);
     const { kind, value, order, limit } = request.query;
     const ignoreCase = kind === 'regex' && request.query.flags === 'i';
     const signal = clientGoneSignal(reply.raw);
@@ -47,7 +47,7 @@ export function searchRoutes(app: App, options: { git: GitRunner; registry: Repo
     '/api/repos/:id/tree',
     { schema: { params: RepoParams, querystring: TreeQuery, response: { 200: TreePayload } } },
     async (request, reply) => {
-      const repo = findRepo(registry, request.params.id);
+      const repo = await findRepo(registry, request.params.id);
       const { at } = request.query;
       const key = `${repo.id}:${at}`;
       const cached = trees.get(key);

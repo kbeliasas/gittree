@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
-import type { JiraSettings, SettingsResponse } from '../../shared/api.ts';
+import { MAX_SCAN_ROOTS, type JiraSettings, type SettingsResponse } from '../../shared/api.ts';
+import { trimSlashes } from '../../shared/paths.ts';
+import { isFullPath } from '../fs/paths.ts';
 
 /**
  * gittree's settings folder (PLAN §8): `$XDG_CONFIG_HOME/gittree`, else
@@ -10,36 +13,64 @@ import type { JiraSettings, SettingsResponse } from '../../shared/api.ts';
  */
 export function defaultConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   const base = env.XDG_CONFIG_HOME && env.XDG_CONFIG_HOME !== '' ? env.XDG_CONFIG_HOME : join(homedir(), '.config');
-  return join(base, 'gittree');
+  return resolve(base, 'gittree');
 }
 
 export const CONFIG_FILE = 'config.json';
 
 /** Jira project keys: an uppercase letter, then uppercase letters, digits or underscores. */
-const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,49}$/;
+export const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,49}$/;
 
-/**
- * Reads the config file. In M2 it is edited by hand (M4 adds the Settings
- * view), so it is read on every request and problems are reported rather
- * than fatal: a missing file means defaults, a bad value is skipped.
- */
-export async function readSettings(configDir: string): Promise<SettingsResponse> {
+/** The config file as it is on disk: its text (null: there is none) and the revision that names it. */
+export interface ConfigFile {
+  path: string;
+  text: string | null;
+  revision: string;
+}
+
+export async function readConfigFile(configDir: string): Promise<ConfigFile> {
   const path = join(configDir, CONFIG_FILE);
-  const problems: string[] = [];
-  const settings: SettingsResponse = { path, jira: { baseUrl: null, projectKeys: [] }, problems };
-
-  let text: string;
+  let text: string | null = null;
   try {
     text = await readFile(path, 'utf8');
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== 'ENOENT') problems.push(`Couldn't read the file (${code ?? String(error)}).`);
-    return settings;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+  return { path, text, revision: revisionOf(text) };
+}
+
+/** Names a version of the file, so a save can tell that it changed on disk meanwhile. */
+export function revisionOf(text: string | null): string {
+  return text === null ? 'none' : createHash('sha256').update(text).digest('hex').slice(0, 16);
+}
+
+/**
+ * Reads the config file, on every request: it can be edited by hand as well as in the Settings
+ * view. Problems are reported rather than fatal: a missing file means defaults, a bad value is
+ * skipped.
+ */
+export async function readSettings(configDir: string): Promise<SettingsResponse> {
+  const problems: string[] = [];
+  let file: ConfigFile;
+  try {
+    file = await readConfigFile(configDir);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    problems.push(`Couldn't read the file (${code ?? String(error)}).`);
+    file = { path: join(configDir, CONFIG_FILE), text: null, revision: 'unreadable' };
+  }
+  const settings: SettingsResponse = {
+    path: file.path,
+    revision: file.revision,
+    jira: { baseUrl: null, projectKeys: [] },
+    scanRoots: [],
+    problems,
+  };
+  if (file.text === null) return settings;
 
   let config: unknown;
   try {
-    config = JSON.parse(text);
+    config = JSON.parse(file.text);
   } catch (error) {
     problems.push(`The file isn't valid JSON: ${(error as Error).message}`);
     return settings;
@@ -49,7 +80,28 @@ export async function readSettings(configDir: string): Promise<SettingsResponse>
     return settings;
   }
   if (config.jira !== undefined) settings.jira = readJira(config.jira, problems);
+  if (config.scanRoots !== undefined) settings.scanRoots = readScanRoots(config.scanRoots, problems);
   return settings;
+}
+
+function readScanRoots(value: unknown, problems: string[]): string[] {
+  if (!Array.isArray(value)) {
+    problems.push('"scanRoots" should be a list of folders such as ["~/code"].');
+    return [];
+  }
+  const roots: string[] = [];
+  const invalid: string[] = [];
+  for (const item of value) {
+    const root = typeof item === 'string' ? trimSlashes(item.trim()) : '';
+    if (root !== '' && isFullPath(root)) {
+      if (!roots.includes(root)) roots.push(root);
+    } else {
+      invalid.push(JSON.stringify(item));
+    }
+  }
+  if (invalid.length > 0) problems.push(`Ignored scan roots that aren't full paths: ${invalid.join(', ')}.`);
+  if (roots.length > MAX_SCAN_ROOTS) problems.push(`Only the first ${MAX_SCAN_ROOTS} scan roots are used.`);
+  return roots.slice(0, MAX_SCAN_ROOTS);
 }
 
 function readJira(value: unknown, problems: string[]): JiraSettings {
@@ -86,7 +138,7 @@ function readJira(value: unknown, problems: string[]): JiraSettings {
   return jira;
 }
 
-function parseHttpUrl(text: string): string | null {
+export function parseHttpUrl(text: string): string | null {
   let url: URL;
   try {
     url = new URL(text);
@@ -94,9 +146,9 @@ function parseHttpUrl(text: string): string | null {
     return null;
   }
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username !== '' || url.password !== '') return null;
-  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+  return trimSlashes(`${url.origin}${url.pathname}`);
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

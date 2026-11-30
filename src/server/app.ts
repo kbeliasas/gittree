@@ -15,8 +15,10 @@ import type { GitRunner } from './git/runner.ts';
 import { consoleLogger, redactToken } from './logger.ts';
 import type { RepoRegistry } from './repos/registry.ts';
 import { authRoutes } from './routes/auth.ts';
+import { cliRoutes } from './routes/cli.ts';
 import { commitRoutes } from './routes/commits.ts';
 import { fetchRoutes } from './routes/fetch.ts';
+import { fsRoutes } from './routes/fs.ts';
 import { graphRoutes } from './routes/graph.ts';
 import { healthRoutes } from './routes/health.ts';
 import { repoRoutes } from './routes/repos.ts';
@@ -55,6 +57,11 @@ export interface AppOptions {
   rateLimit?: ApiRateLimit;
   /** How long a fetch may run. Defaults to FETCH_TIMEOUT_MS; tests shorten it. */
   fetchTimeoutMs?: number;
+  /**
+   * The secret in server.json that lets a second `gittree` hand its path to this server (PLAN §8
+   * single instance). Without it (`--new`, `pnpm dev`, tests) there is no hand-off route.
+   */
+  instanceSecret?: string;
 }
 
 declare module 'fastify' {
@@ -95,14 +102,17 @@ export async function createApp(options: AppOptions): Promise<App> {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
+  const { git, registry, configDir } = options;
   authRoutes(app, { session: options.session, port });
+  if (options.instanceSecret) cliRoutes(app, { secret: options.instanceSecret, registry, session: options.session, port });
   healthRoutes(app, { gitVersion: options.gitVersion });
-  repoRoutes(app, { git: options.git, registry: options.registry });
-  graphRoutes(app, { git: options.git, registry: options.registry });
-  commitRoutes(app, { git: options.git, registry: options.registry });
-  searchRoutes(app, { git: options.git, registry: options.registry });
-  fetchRoutes(app, { git: options.git, registry: options.registry, timeoutMs: options.fetchTimeoutMs });
-  settingsRoutes(app, { configDir: options.configDir });
+  repoRoutes(app, { git, registry, configDir });
+  graphRoutes(app, { git, registry });
+  commitRoutes(app, { git, registry });
+  searchRoutes(app, { git, registry });
+  fetchRoutes(app, { git, registry, timeoutMs: options.fetchTimeoutMs });
+  settingsRoutes(app, { configDir, registry });
+  fsRoutes(app, { home: registry.home });
   await registerWeb(fastify, { webRoot: options.webRoot });
 
   return app;

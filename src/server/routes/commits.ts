@@ -45,7 +45,7 @@ export function commitRoutes(app: App, options: { git: GitRunner; registry: Repo
     '/api/repos/:id/commits/:sha',
     { schema: { params: CommitParams, querystring: CommitQuery, response: { 200: CommitDetails } } },
     async (request, reply) => {
-      const repo = findRepo(registry, request.params.id);
+      const repo = await findRepo(registry, request.params.id);
       return loadDetails(repo, request.params.sha, request.query.parent, clientGoneSignal(reply.raw));
     },
   );
@@ -54,7 +54,7 @@ export function commitRoutes(app: App, options: { git: GitRunner; registry: Repo
     '/api/repos/:id/diff',
     { schema: { params: z.object({ id: RepoId }), querystring: DiffQuery, response: { 200: FileDiff } } },
     async (request, reply) => {
-      const repo = findRepo(registry, request.params.id);
+      const repo = await findRepo(registry, request.params.id);
       const { sha, parent, path } = request.query;
       const ws = request.query.ws === '1';
       const key = `${repo.id}:${sha}:${parent}:${ws ? 'w' : ''}:${path}`;

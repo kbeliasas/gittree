@@ -18,11 +18,11 @@ export function fetchRoutes(app: App, options: { git: GitRunner; registry: RepoR
   const running = new Set<string>();
 
   app.post('/api/repos/:id/fetch', { schema: { params: RepoParams } }, async (request, reply) => {
-    const repo = findRepo(registry, request.params.id);
+    const repo = await findRepo(registry, request.params.id);
     if (running.has(repo.id)) {
       throw new HttpError(409, 'fetch_running', 'This repository is already being fetched; wait for that fetch to finish.');
     }
-    running.add(repo.id); // before anything is awaited, so a second request can't slip in
+    running.add(repo.id); // right after the check, with nothing awaited between: a second request can't slip in
 
     let run: FetchRun;
     try {

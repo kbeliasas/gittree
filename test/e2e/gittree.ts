@@ -15,14 +15,25 @@ export interface Gittree {
   stop(): Promise<void>;
 }
 
+export interface StartOptions {
+  /** XDG_CONFIG_HOME: where gittree keeps config.json and recents.json. Default: the fixtures' (Jira keys and base URL). */
+  configHome?: string;
+  /** The folder gittree is started in (what it opens when no path is given). */
+  cwd?: string;
+}
+
 /**
  * Starts the built CLI the way a user would, and reads the sign-in link it prints. Its settings
- * come from the fixtures (Jira keys and base URL), never from the user's own config folder.
+ * come from the fixtures (or `configHome`), never from the user's own config folder. `--new`: each
+ * spec gets a server of its own instead of handing its path to another spec's.
  */
-export async function startGittree(repoDir: string): Promise<Gittree> {
-  const child = spawn(process.execPath, ['dist/server/cli.js', repoDir, '--no-open', '--verbose'], {
+export async function startGittree(repoDir: string | null, options: StartOptions = {}): Promise<Gittree> {
+  const cli = join(process.cwd(), 'dist', 'server', 'cli.js');
+  const args = [cli, ...(repoDir === null ? [] : [repoDir]), '--new', '--no-open', '--verbose'];
+  const child = spawn(process.execPath, args, {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, XDG_CONFIG_HOME: join(fixtures.root, FIXTURE_CONFIG_HOME) },
+    cwd: options.cwd,
+    env: { ...process.env, XDG_CONFIG_HOME: options.configHome ?? join(fixtures.root, FIXTURE_CONFIG_HOME) },
   });
   let output = '';
   const collect = (chunk: Buffer) => {

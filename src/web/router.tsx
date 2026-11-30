@@ -4,7 +4,9 @@ import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect
 import { Centered, ErrorScreen } from './components/Screens.tsx';
 import { HistoryView } from './features/history/HistoryView.tsx';
 import { RepoLayout } from './features/repo/RepoLayout.tsx';
-import { healthQuery, queryClient, repoInfoQuery, reposQuery } from './lib/queries.ts';
+import { HomePage } from './features/repos/HomePage.tsx';
+import { RepoSettingsView, SettingsPage } from './features/settings/SettingsView.tsx';
+import { healthQuery, queryClient, repoInfoQuery } from './lib/queries.ts';
 import { parseSearch, stringifySearch, validateHistorySearch } from './lib/search.ts';
 
 export type { HistorySearch } from './lib/search.ts';
@@ -15,16 +17,21 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   notFoundComponent: () => <Centered title="Page not found" />,
 });
 
-/** `/` opens the repository gittree was started with. */
+/** The home page: recent and scanned repositories, and a path field. */
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  loader: async ({ context }) => {
-    const { repos } = await context.queryClient.ensureQueryData(reposQuery());
-    const first = repos[0];
-    if (first) throw redirect({ to: '/r/$repoId/history', params: { repoId: first.id }, replace: true });
-  },
-  component: () => <Centered title="No repository is open" />,
+  // `gittree` started in a folder that isn't a repository: the page says what the folder holds.
+  validateSearch: (search: Record<string, unknown>): { folder?: string } =>
+    typeof search.folder === 'string' && search.folder.startsWith('/') && search.folder.length <= 4096 ? { folder: search.folder } : {},
+  component: HomePage,
+});
+
+/** Settings outside a repository (from the home page). */
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'settings',
+  component: SettingsPage,
 });
 
 const repoRoute = createRoute({
@@ -53,7 +60,17 @@ const historyRoute = createRoute({
   component: HistoryView,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, repoRoute.addChildren([repoIndexRoute, historyRoute])]);
+const repoSettingsRoute = createRoute({
+  getParentRoute: () => repoRoute,
+  path: 'settings',
+  component: RepoSettingsView,
+});
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  settingsRoute,
+  repoRoute.addChildren([repoIndexRoute, historyRoute, repoSettingsRoute]),
+]);
 
 export const router = createRouter({
   routeTree,

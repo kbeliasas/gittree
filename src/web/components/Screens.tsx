@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
 import { ApiError, SignedOutError } from '../lib/api.ts';
@@ -27,12 +28,26 @@ export function ErrorScreen({ error }: { error: unknown }) {
   if (error instanceof SignedOutError) return <SignedOut />;
   if (error instanceof ApiError && error.code === 'repo_not_found') {
     return (
-      <Centered title="This repository isn’t open">
-        The link points at a repository this gittree wasn’t started with. Run <code>gittree &lt;path&gt;</code> to open it.
+      <Centered title="This repository isn’t in gittree’s lists">
+        The link points at a repository that isn’t recent or in a scan root (any more): it may have moved, or been removed from Recent.{' '}
+        <Link to="/" className="text-sky-700 hover:underline dark:text-sky-300">
+          Pick a repository
+        </Link>{' '}
+        or open it by its path there.
       </Centered>
     );
   }
   return <Centered title="Something went wrong">{errorMessage(error)}</Centered>;
+}
+
+/** An error inside a page, where a whole screen would be too much. */
+export function InlineError({ error }: { error: unknown }) {
+  if (error instanceof SignedOutError) return <SignedOut />;
+  return (
+    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+      {errorMessage(error)}
+    </p>
+  );
 }
 
 export function errorMessage(error: unknown): string {
