@@ -5,8 +5,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
-> **Status:** early development (v0.1.0). The History view (commit graph, search, commit details and diffs) works.
-> Simplified graph views, Branches, File history & blame, Stats and Settings come next; see the [roadmap](#roadmap).
+> **Status:** early development (v0.1.0). The History view (commit graph, search, graph views, commit details and
+> diffs) works. The Branches view, File history & blame, Stats and Settings come next; see the [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -38,6 +38,16 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   ancestors instead.
 - **Focus a branch** by clicking its badge: its own commits stay lit, its fork point and merge are marked, and the
   toolbar sums it up (`3 own commits · forked from 1a2b3c4 · merged in 5d6e7f8`).
+- **Branches** picks what the graph shows: the commits the picked branches reach. Presets: All, Local + origin
+  (other remotes hidden), Local, and Current (the checked-out branch and the branch it tracks). A **Tags** switch
+  hides tag badges, and with All also what only tags reach. A filterable checklist picks branches one by one, and
+  **only** shows just one. Right-click a branch badge to focus it, show only it or hide it.
+- **First-parent** shows one branch's first-parent line, the focused branch's or else the default branch's: main
+  as a sequence of merges and direct commits, in one lane.
+- **Topology only** keeps just what shapes the graph: branch tips, tags, merges, fork points and roots. Each kept
+  commit shows `+N` for the commits folded away below it on its line.
+- They combine with each other and with search, and the toolbar counts what's left: `312 of 9,412 commits shown`.
+  Hidden commits are linked through, so lines stay connected.
 - Built for histories of up to 10,000 commits: rows are virtualized and the lane layout runs in a Web Worker.
   Larger repositories show their newest 10,000 commits, with a note giving the total.
 - Handles detached HEAD, shallow and partial clones, bare repositories, linked worktrees, submodules, multiple root
@@ -223,7 +233,9 @@ header shows the repository, the checked-out branch, and flags such as *shallow 
    with the commit's files beside it: j/k switch files, `[` and `]` switch commits, Esc goes back to the details.
 5. **Follow a branch.** Click a branch badge to focus it; the toolbar shows its own commits, fork point and
    merge. Click the badge again or press Esc to clear the focus.
-6. **Look inside a merge.** Merges get a **vs** switch above their files: compare with each parent, or pick
+6. **Simplify the graph.** Pick branches under **Branches** (or press b), and turn on **First-parent** (f) to read
+   the default branch as a sequence of merges, or **Topology only** (t) to see just how branches fork and merge.
+7. **Look inside a merge.** Merges get a **vs** switch above their files: compare with each parent, or pick
    **conflicts** to see only how conflicts were resolved.
 
 ### URL parameters
@@ -241,6 +253,11 @@ Every view has a link like `http://127.0.0.1:<port>/r/<repo-id>/history?sel=a0bf
 | `ws=1` | Ignore whitespace in the diff |
 | `q` | Search query, such as `author:alice jira:SHOP-12` |
 | `matches=hide` | Show only the commits the search matches. Default: dim the others |
+| `refs` | Branches preset: `origin` (local + origin), `local` or `head` (current branch). Default: all |
+| `show` | Picked branches, separated by spaces (`+` in a URL), such as `main+feature/login`; wins over `refs` |
+| `tags=hide` | Hide tags |
+| `fp=1` | First-parent |
+| `topology=1` | Topology only |
 
 ## Keyboard shortcuts
 
@@ -257,6 +274,9 @@ Every view has a link like `http://127.0.0.1:<port>/r/<repo-id>/history?sel=a0bf
 | <kbd>Esc</kbd> | Clear the branch focus |
 | <kbd>/</kbd> | Go to the search bar |
 | <kbd>n</kbd> <kbd>N</kbd> | Next / previous search match |
+| <kbd>f</kbd> | First-parent on or off |
+| <kbd>t</kbd> | Topology only on or off |
+| <kbd>b</kbd> | Open the Branches picker |
 | Hold <kbd>Alt</kbd>/<kbd>⌥</kbd> while hovering | Light up all ancestors of the hovered commit |
 
 **In the search bar**
@@ -289,6 +309,7 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Hover a commit | Light up its branch line and dim the rest (not while a search dims commits or a branch is focused) |
 | Click a commit | Select it and show its details |
 | Click a branch badge | Focus that branch; click again to clear (the default branch and tags can't be focused) |
+| Right-click a branch badge | Focus it, show only that branch, or hide it; on a tag: hide tags |
 | Click a branch under **In** in the details | Focus that branch |
 | Hover **Merged** in a merge's details | Light up the commits it brought in |
 | Click a search chip | Edit the query there; its ✕ removes that term |
@@ -479,7 +500,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M0 Skeleton | CLI, local server with sign-in, read-only git runner, fixture repositories |
 | ✅ | M1 Graph | Commit graph and lane layout, hover and branch focus, keyboard navigation, URL state |
 | ✅ | M2 Details & diffs | Commit details, file lists, diff viewer, conflict resolutions, Jira and hosting links |
-| 🚧 | M3 Search & focus | ✅ A search bar (`author:`, `jira:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, and a Jira ticket list. ✅ `path:`, `content:` and `regex:` search on the server. Next: branch visibility, first-parent and topology-only views |
+| ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
 | | M4 Repos & fetch | Settings view, recent repositories and scan roots, Cmd+K palette, a single shared instance, Fetch with progress, a "history changed" banner |
 | | M5 Branches | Stale, merged and upstream-gone branches with ahead/behind counts and copyable cleanup commands |
 | | M6 File history & blame | File finder, history across renames, blame tinted by age |

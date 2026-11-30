@@ -20,14 +20,20 @@ interface CommitListProps {
   marked: Uint8Array | null;
   /** Graph rows the search matches (`data-match`). */
   matched: Uint8Array | null;
+  /** Topology only: commits folded away below each graph row ("+N"). */
+  folded: Int32Array | null;
+  /** Whether a ref's badge shows (branch picks). */
+  refShown(ref: GraphRef): boolean;
   focused: string | null;
   /** Called with the graph row. */
   onSelect(row: number): void;
   onFocusRef(ref: GraphRef): void;
+  onBadgeMenu(badge: Badge, x: number, y: number): void;
 }
 
 /** The virtualized commit list with the graph column (PLAN §7: ~28 px rows, only visible rows drawn). */
-export function CommitList({ graph, shown, selected, emphasis, marked, matched, focused, onSelect, onFocusRef }: CommitListProps) {
+export function CommitList(props: CommitListProps) {
+  const { graph, shown, selected, emphasis, marked, matched, folded, refShown, focused, onSelect, onFocusRef, onBadgeMenu } = props;
   const { model, analysis } = graph;
   const { view } = shown;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -52,16 +58,17 @@ export function CommitList({ graph, shown, selected, emphasis, marked, matched, 
     const byRow = new Map<number, Badge[]>();
     const { head, defaultBranch } = model.payload;
     for (const [row, refs] of model.refsAt) {
-      byRow.set(row, badgesFor(refs, analysis.lines, { headBranch: head.branch, detachedHead: false, defaultBranch }));
+      const picked = refs.filter(refShown);
+      if (picked.length > 0) byRow.set(row, badgesFor(picked, analysis.lines, { headBranch: head.branch, detachedHead: false, defaultBranch }));
     }
     if (head.branch === null && model.headRow >= 0) {
       byRow.set(
         model.headRow,
-        badgesFor(model.refsAt.get(model.headRow) ?? [], analysis.lines, { headBranch: null, detachedHead: true, defaultBranch }),
+        badgesFor((model.refsAt.get(model.headRow) ?? []).filter(refShown), analysis.lines, { headBranch: null, detachedHead: true, defaultBranch }),
       );
     }
     return byRow;
-  }, [model, analysis]);
+  }, [model, analysis, refShown]);
 
   const marks = emphasis?.kind === 'rows' ? emphasis.marks : undefined;
 
@@ -90,11 +97,13 @@ export function CommitList({ graph, shown, selected, emphasis, marked, matched, 
             emphasis={emphasis}
             marked={marked?.[item.index] === 1}
             matched={matched?.[view.rows[item.index]!] === 1}
+            folded={folded?.[view.rows[item.index]!] ?? 0}
             mark={marks?.get(item.index)}
             badges={badges.get(view.rows[item.index]!)}
             focused={focused}
             onSelect={onSelect}
             onFocusRef={onFocusRef}
+            onBadgeMenu={onBadgeMenu}
           />
         ))}
       </div>
@@ -113,15 +122,17 @@ interface CommitRowProps {
   emphasis: Emphasis | null;
   marked: boolean;
   matched: boolean;
+  folded: number;
   mark: 'fork' | 'merge' | undefined;
   badges: Badge[] | undefined;
   focused: string | null;
   onSelect(row: number): void;
   onFocusRef(ref: GraphRef): void;
+  onBadgeMenu(badge: Badge, x: number, y: number): void;
 }
 
 const CommitRow = memo(function CommitRow(props: CommitRowProps) {
-  const { row, top, graph, shown, width, selected, emphasis, marked, matched, mark, badges, focused, onSelect, onFocusRef } = props;
+  const { row, top, graph, shown, width, selected, emphasis, marked, matched, folded, mark, badges, focused, onSelect, onFocusRef, onBadgeMenu } = props;
   const { model } = graph;
   const { view, lines } = shown;
   const modelRow = view.rows[row]!;
@@ -175,7 +186,16 @@ const CommitRow = memo(function CommitRow(props: CommitRowProps) {
         mark={mark}
       />
       <div className={cx('flex min-w-0 flex-1 items-center gap-1.5 pr-3 transition-opacity', !lit && 'opacity-35')}>
-        {badges && <RefBadges badges={badges} focused={focused} onFocus={onFocusRef} />}
+        {badges && <RefBadges badges={badges} focused={focused} onFocus={onFocusRef} onMenu={onBadgeMenu} />}
+        {folded > 0 && (
+          <span
+            className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] leading-4 text-zinc-600 tabular-nums dark:bg-zinc-800 dark:text-zinc-400"
+            title={`${folded} ${folded === 1 ? 'commit' : 'commits'} folded away below, on this line (Topology only)`}
+            data-folded={folded}
+          >
+            +{folded}
+          </span>
+        )}
         <span className="truncate">{commit.subject}</span>
       </div>
       {/* The author and hash columns give way when the list is narrow (a diff is open). */}

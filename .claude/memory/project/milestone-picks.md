@@ -1,0 +1,30 @@
+---
+name: milestone-picks
+description: What the user picked, added and declined at the start of each milestone (M2, M3 incl. its three-PR split), beyond PLAN's original list
+keywords: [m2, m3, picks, extras, declined, search, glob, first-parent, branches, picker, topology, keys, badge-menu, pr-split]
+source: user's answers at the start of M2 (2026-11-27), M3 (2026-11-27) and M3 part 3 (2026-11-30)
+updated: 2026-11-30
+---
+
+### Rule / Fact
+- **M2:** Jira settings from `~/.config/gittree/config.json` by hand until M4; selecting a merge marks its merged
+  commits without dimming; own diff renderer instead of @git-diff-view/react. Extras taken: the `--cc`
+  conflict-resolution view, a "view on GitHub/…" link. Declined: image previews of binary files, a full-file-at-
+  commit view (overlaps M6's Files view).
+- **M3** landed as three PRs in sequence (#3 search bar, #4 server search, then the graph views), each started after the
+  user merged the previous one. `path:` uses git globs only when the value has `*`, `?` or `[`. First-parent
+  follows one branch (default, or focused). Extras taken: negated tokens, search suggestions, a Jira ticket list.
+  Declined: remembering branch picks per repo in the browser.
+- **M3 part 3:** Branches picker = presets (All, Local + origin, Local, Current) + Tags switch + filterable
+  checklist; Topology only shows `+N` fold counts; extras taken: keys (f, t, b), right-click badge menu (Focus /
+  Show only / Hide), "N of M commits shown".
+
+### Why
+The user chooses scope and extras at each milestone start; these answers are the source for what PLAN.md says
+about them. A large milestone split into sequential PRs keeps each review small (their pick for M3).
+
+### How to apply
+- Offer extras at a milestone's start; don't re-offer a declined one unless the user brings it up.
+- Details live in PLAN.md §6–§9 and §12.
+
+Related: [[product-scope]]
