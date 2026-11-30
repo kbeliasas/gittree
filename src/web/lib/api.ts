@@ -35,10 +35,16 @@ export async function getJson<T>(path: string, schema: z.ZodType<T>, signal?: Ab
 
 /**
  * Reads a newline-delimited JSON stream, checking each line against its shared schema. An error
- * answer before the stream starts throws like getJson; aborting `signal` ends the stream.
+ * answer before the stream starts throws like getJson; aborting `signal` ends the stream (and
+ * the server stops the work behind it).
  */
-export async function* streamJson<T>(path: string, schema: z.ZodType<T>, signal: AbortSignal): AsyncGenerator<T> {
-  const response = await fetch(path, { headers: { accept: 'application/x-ndjson' }, signal });
+export async function* streamJson<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  signal: AbortSignal,
+  init: { method?: 'GET' | 'POST' } = {},
+): AsyncGenerator<T> {
+  const response = await fetch(path, { method: init.method ?? 'GET', headers: { accept: 'application/x-ndjson' }, signal });
   if (response.status === 401) throw new SignedOutError('Signed out');
   if (!response.ok || !response.body) {
     const body: unknown = await response.json().catch(() => null);

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
+import { BATCH_SSH_COMMAND, fetchEnv } from './env.ts';
 import { GitError } from './errors.ts';
 import { assertAllowed, READ_SUBCOMMANDS, type ReadSubcommand } from './policy.ts';
 import { buildArgs, GitRunner } from './runner.ts';
@@ -142,6 +143,19 @@ describe('allowlist', () => {
     const check = () => assertAllowed('symbolic-ref', parts([...args], [...revs]), { allowWrite: false });
     if (allowed) expect(check).not.toThrow();
     else await expectGitError(check, 'GIT_DISALLOWED');
+  });
+});
+
+describe('fetchEnv', () => {
+  it('drops askpass helpers, keeps Git Credential Manager from opening windows and puts SSH in batch mode', () => {
+    const env = fetchEnv({ PATH: '/bin', GIT_ASKPASS: 'a', SSH_ASKPASS: 'b', SSH_ASKPASS_REQUIRE: 'force' }, { sshCommandConfigured: false });
+    expect(env).toEqual({ PATH: '/bin', GCM_INTERACTIVE: 'never', GIT_SSH_COMMAND: BATCH_SSH_COMMAND });
+  });
+
+  it('keeps an SSH command the user configured', () => {
+    expect(fetchEnv({ GIT_SSH_COMMAND: 'ssh -i k' }, { sshCommandConfigured: false }).GIT_SSH_COMMAND).toBe('ssh -i k');
+    expect(fetchEnv({ GIT_SSH: '/usr/bin/plink' }, { sshCommandConfigured: false }).GIT_SSH_COMMAND).toBeUndefined();
+    expect(fetchEnv({}, { sshCommandConfigured: true }).GIT_SSH_COMMAND).toBeUndefined();
   });
 });
 
@@ -292,6 +306,54 @@ describe('GitRunner process handling', () => {
     const started = Date.now();
     await Promise.all(Array.from({ length: 4 }, () => git.run('version', { cwd: dir })));
     expect(Date.now() - started).toBeGreaterThanOrEqual(550);
+  });
+
+  it('fetches with fixed arguments, no askpass and SSH in batch mode, passing lines on as git prints them', async () => {
+    const script = fake(
+      'fetch-git',
+      [
+        'case "$*" in *" config "*) exit 1;; esac', // core.sshCommand isn't set
+        'echo "ARGS $*"',
+        "env | grep -E '^(GIT_SSH_COMMAND|GCM_INTERACTIVE|GIT_ASKPASS|SSH_ASKPASS|GIT_TERMINAL_PROMPT)=' | sort",
+        "printf 'Fetching origin\\n'",
+        "printf 'remote: Counting objects:  50%% (1/2)\\rremote: Counting objects: 100%% (2/2), done.\\n' >&2",
+        "printf 'Receiving objects: 100%% (2/2), done.' >&2", // no newline at the end
+      ].join('\n'),
+    );
+    const git = new GitRunner({
+      gitPath: script,
+      env: { PATH: process.env.PATH, GIT_ASKPASS: '/usr/local/bin/askpass', SSH_ASKPASS: '/usr/local/bin/ssh-askpass' },
+    });
+    const lines: string[] = [];
+    const result = await git.fetch({ cwd: dir, onLine: (line, stream) => lines.push(`${stream}: ${line}`) });
+    const output = result.stdout.toString('utf8');
+    expect(output).toMatch(/^ARGS .* -c core\.askPass= fetch --all --prune --progress$/m);
+    expect(output).toContain(`GIT_SSH_COMMAND=${BATCH_SSH_COMMAND}\n`);
+    expect(output).toContain('GCM_INTERACTIVE=never\n');
+    expect(output).toContain('GIT_TERMINAL_PROMPT=0\n');
+    expect(output).not.toMatch(/ASKPASS=/);
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        'stdout: Fetching origin',
+        'stderr: remote: Counting objects:  50% (1/2)',
+        'stderr: remote: Counting objects: 100% (2/2), done.',
+        'stderr: Receiving objects: 100% (2/2), done.',
+      ]),
+    );
+  });
+
+  it("leaves the user's own SSH command alone, from core.sshCommand or the environment", async () => {
+    const script = fake('fetch-git-ssh', ['case "$*" in *" config "*) echo "ssh -i ~/.ssh/work"; exit 0;; esac', 'env | grep "^GIT_SSH_COMMAND=" || true'].join('\n'));
+    const configured = await new GitRunner({ gitPath: script, env: { PATH: process.env.PATH } }).fetch({ cwd: dir });
+    expect(configured.stdout.toString('utf8')).toBe('');
+
+    const fromEnv = await new GitRunner({ gitPath: fake('fetch-git-env', 'env | grep "^GIT_SSH_COMMAND=" || true'), env: { PATH: process.env.PATH, GIT_SSH_COMMAND: 'ssh -F ~/.ssh/other' } }).fetch({ cwd: dir });
+    expect(fromEnv.stdout.toString('utf8')).toBe('GIT_SSH_COMMAND=ssh -F ~/.ssh/other\n');
+  });
+
+  it('stops a fetch at its timeout', async () => {
+    const git = new GitRunner({ gitPath: fake('slow-fetch', 'case "$*" in *" config "*) exit 1;; esac\nsleep 10') });
+    await expectGitError(() => git.fetch({ cwd: dir, timeoutMs: 150 }), 'GIT_TIMEOUT');
   });
 
   it('lets a queued command be cancelled before it starts', async () => {

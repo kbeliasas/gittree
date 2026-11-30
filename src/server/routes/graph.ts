@@ -1,4 +1,4 @@
-import { GraphPayload, GraphQuery, MessagesPayload, MessagesQuery } from '../../shared/api.ts';
+import { GraphPayload, GraphQuery, MessagesPayload, MessagesQuery, SnapshotPayload } from '../../shared/api.ts';
 import type { App } from '../app.ts';
 import { HttpError } from '../errors.ts';
 import type { GitRunner } from '../git/runner.ts';
@@ -45,6 +45,16 @@ export function graphRoutes(app: App, options: { git: GitRunner; registry: RepoR
       const payload = await readGraph(git, repo, snapshot, { order, offset, limit, signal });
       cache.set(key, payload);
       return payload;
+    },
+  );
+
+  // PLAN §5 refresh: the page asks when it regains focus; a different id means the history changed.
+  app.get(
+    '/api/repos/:id/snapshot',
+    { schema: { params: RepoParams, response: { 200: SnapshotPayload } } },
+    async (request, reply) => {
+      const repo = findRepo(registry, request.params.id);
+      return { snapshot: (await readSnapshot(git, repo, clientGoneSignal(reply.raw))).id };
     },
   );
 

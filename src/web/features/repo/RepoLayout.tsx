@@ -2,6 +2,10 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, Outlet } from '@tanstack/react-router';
 
 import { healthQuery, repoInfoQuery } from '../../lib/queries.ts';
+import { useFetchState } from './fetch.ts';
+import { FetchControl } from './FetchControl.tsx';
+import { useSnapshotWatch } from './freshness.ts';
+import { StaleBanner } from './StaleBanner.tsx';
 
 const route = getRouteApi('/r/$repoId');
 
@@ -12,29 +16,35 @@ const LATER_VIEWS = [
   { name: 'Settings', milestone: 'M4' },
 ] as const;
 
-/** Header, view navigation and the active view. */
+/** Header (with Fetch and Refresh), the "history changed" banner, view navigation and the active view. */
 export function RepoLayout() {
   const { repoId } = route.useParams();
   const { data: health } = useSuspenseQuery(healthQuery());
   const { data: repo } = useSuspenseQuery(repoInfoQuery(repoId));
   const flags = [repo.bare && 'bare', repo.shallow && 'shallow clone'].filter(Boolean).join(' · ');
+  // A running fetch reloads the history itself when it ends.
+  useSnapshotWatch(repoId, useFetchState(repoId).status === 'running');
 
   return (
     <div className="flex h-screen flex-col">
       <header className="flex h-10 shrink-0 items-center gap-3 border-b border-zinc-200 px-4 text-sm dark:border-zinc-800">
         <span className="font-semibold tracking-tight">gittree</span>
         <span className="text-zinc-400">/</span>
-        <h1 className="font-medium" title={repo.path}>
+        <h1 className="truncate font-medium" title={repo.path}>
           {repo.name}
         </h1>
-        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+        <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
           {repo.head.branch ?? 'detached HEAD'}
         </span>
-        {flags && <span className="text-xs text-zinc-500 dark:text-zinc-400">{flags}</span>}
-        <span className="ml-auto text-xs text-zinc-500 dark:text-zinc-400">
-          v{health.version} · git {health.git.version}
-        </span>
+        {flags && <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{flags}</span>}
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          <FetchControl repo={repo} />
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            v{health.version} · git {health.git.version}
+          </span>
+        </div>
       </header>
+      <StaleBanner repoId={repoId} />
       <div className="flex min-h-0 flex-1">
         <nav aria-label="Views" className="w-36 shrink-0 border-r border-zinc-200 p-2 dark:border-zinc-800">
           <ul className="space-y-0.5 text-sm">

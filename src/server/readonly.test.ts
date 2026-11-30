@@ -31,6 +31,7 @@ const SAMPLES: Record<string, (sample: Sample) => string[]> = {
   'GET /api/repos': () => ['/api/repos'],
   'GET /api/repos/:id': ({ repo }) => [`/api/repos/${repo.id}`],
   'GET /api/repos/:id/graph': ({ repo }) => [`/api/repos/${repo.id}/graph`, `/api/repos/${repo.id}/graph?order=topo&limit=3`],
+  'GET /api/repos/:id/snapshot': ({ repo }) => [`/api/repos/${repo.id}/snapshot`],
   'GET /api/repos/:id/messages': ({ repo }) => [`/api/repos/${repo.id}/messages`, `/api/repos/${repo.id}/messages?order=topo&limit=3`],
   // Content and regex searches read file contents: partial clones answer 409 objects_missing.
   'GET /api/repos/:id/search': ({ repo, file }) => [
@@ -50,8 +51,11 @@ const SAMPLES: Record<string, (sample: Sample) => string[]> = {
       : [],
 };
 
-/** Routes that never touch a repository. */
-const EXEMPT = new Set(['GET /auth']);
+/**
+ * Routes that never touch a repository, and fetch: the one write, which updates remote-tracking
+ * refs, tags and FETCH_HEAD (routes/fetch.test.ts runs it on throwaway clones).
+ */
+const EXEMPT = new Set(['GET /auth', 'POST /api/repos/:id/fetch']);
 
 const fixtures = inject('fixtures');
 const PARTIAL_CLONES: ReadonlySet<string> = new Set([fixtures.repos.partial.dir, fixtures.repos.partialBare.dir]);

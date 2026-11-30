@@ -1,20 +1,22 @@
 import type { RepoInfo, RepoSummary } from '../../shared/api.ts';
 import type { GitRunner } from '../git/runner.ts';
 import { readHead } from './head.ts';
+import { readFetchedAt, readRemoteUrls } from './remotes.ts';
 import type { Repo } from './repo.ts';
-import { readWebLink } from './web-link.ts';
+import { pickWebLink } from './web-link.ts';
 
 export function toSummary(repo: Repo): RepoSummary {
   return { id: repo.id, name: repo.name, path: repo.path, bare: repo.bare };
 }
 
-/** HEAD, shallow state and the size of the graph gittree will draw. */
+/** HEAD, shallow state, the size of the graph gittree will draw, remotes and the last fetch. */
 export async function readRepoInfo(git: GitRunner, repo: Repo, signal?: AbortSignal): Promise<RepoInfo> {
   const cwd = repo.path;
-  const [head, shallow, web] = await Promise.all([
+  const [head, shallow, remotes, fetchedAt] = await Promise.all([
     readHead(git, repo, signal),
     git.text('rev-parse', { cwd, signal, args: ['--is-shallow-repository'] }),
-    readWebLink(git, repo, signal),
+    readRemoteUrls(git, repo, signal),
+    readFetchedAt(git, repo, signal),
   ]);
 
   // Same revisions the history graph will show.
@@ -30,6 +32,8 @@ export async function readRepoInfo(git: GitRunner, repo: Repo, signal?: AbortSig
     shallow: shallow.trim() === 'true',
     head,
     commitCount: Number.parseInt(count.trim(), 10),
-    web,
+    web: pickWebLink(remotes),
+    remotes: [...remotes.keys()].sort(),
+    fetchedAt,
   };
 }

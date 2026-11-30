@@ -16,6 +16,7 @@ import { isApplied, parseQuery, SERVER_KEYS, toggleJira, type QueryMatch, type T
 import type { HistorySearch } from '../../lib/search.ts';
 import { DetailsPanel } from '../details/DetailsPanel.tsx';
 import { DiffPanel } from '../diff/DiffPanel.tsx';
+import { setShownSnapshot } from '../repo/freshness.ts';
 import { SearchBar } from '../search/SearchBar.tsx';
 import { TicketList } from '../search/TicketList.tsx';
 import { nextMatch, useSearch, type SearchResult } from '../search/useSearch.ts';
@@ -33,6 +34,11 @@ export function HistoryView() {
   const { repoId } = route.useParams();
   const search = route.useSearch();
   const { data, error, switching } = useGraph(repoId, search.order ?? 'date');
+  // What the page shows, for the "history changed" banner.
+  const shownSnapshot = data?.model.payload.snapshot;
+  useEffect(() => {
+    if (shownSnapshot) setShownSnapshot(repoId, shownSnapshot);
+  }, [repoId, shownSnapshot]);
 
   if (!data) {
     return error ? <Message title="Couldn’t load the history">{errorMessage(error)}</Message> : <Message title="Loading history…" />;

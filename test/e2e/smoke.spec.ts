@@ -32,6 +32,9 @@ test('signs in with the one-time link and opens the history', async () => {
   await expect(page).toHaveURL(new RegExp(`^${gittree.origin}/r/[0-9a-f]{12}/history$`));
   await expect(page.getByRole('heading', { name: 'merges', exact: true })).toBeVisible();
   await expect(page.locator(`[role=option][data-sha="${fixtures.repos.merges.shas.head}"]`)).toHaveAttribute('aria-selected', 'true');
+  // merges has no remotes: nothing to fetch.
+  await expect(page.locator('[data-fetch-status]')).toHaveText('no remotes');
+  await expect(page.getByRole('button', { name: 'Fetch', exact: true })).toBeDisabled();
 
   await page.reload(); // the session cookie keeps working
   await expect(page.getByRole('heading', { name: 'merges', exact: true })).toBeVisible();
