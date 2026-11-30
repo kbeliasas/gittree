@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { HOST, json, makeTestApp, signIn, TEST_PORT, type TestApp } from '../../test/helpers/app.ts';
 import type { RepoInfo, ReposResponse } from '../shared/api.ts';
+import { createApp } from './app.ts';
+import { LINK_TTL_MS, Session } from './security/session.ts';
 import { VERSION } from './version.ts';
 
 const { repos } = inject('fixtures');
@@ -57,6 +59,23 @@ describe('sign-in', () => {
     const again = await get(`/auth?token=${t.session.token}`);
     expect(again.statusCode).toBe(302);
     expect(again.headers.location).toBe('/');
+  });
+
+  it('continues where the link leads: the repository gittree was started for', async () => {
+    const fresh = await makeTestApp([repos.linear.dir]);
+    const session = new Session({ next: `/r/${fresh.repos[0]?.id}/history` });
+    const app = await createApp({ git: fresh.git, gitVersion: '2.99.0', registry: fresh.registry, session, configDir: fresh.configDir, webRoot: null, port: TEST_PORT });
+    const response = await app.inject({ url: `/auth?token=${session.token}`, headers: { host: HOST } });
+    expect(response.statusCode).toBe(302);
+    expect(response.headers.location).toBe(`/r/${fresh.repos[0]?.id}/history`);
+    await Promise.all([app.close(), fresh.app.close()]);
+  });
+
+  it('refuses an expired link', async () => {
+    const link = t.session.issue('/', Date.now() - LINK_TTL_MS - 1);
+    const response = await t.app.inject({ url: `/auth?token=${link}`, headers: { host: HOST, accept: 'text/html' } });
+    expect(response.statusCode).toBe(401);
+    expect(response.body).toContain('This sign-in link expired');
   });
 
   it('requires the session cookie everywhere else', async () => {
@@ -170,10 +189,13 @@ describe('API', () => {
     expect(json(response)).toEqual({ ok: true, version: VERSION, git: { version: '2.99.0' } });
   });
 
-  it('GET /api/repos lists the open repositories', async () => {
-    const body = json<ReposResponse>(await get('/api/repos'));
-    expect(body.repos.map((r) => r.name)).toEqual(['linear', 'detached', 'empty']);
-    expect(body.repos[0]).toEqual({ id: t.repos[0]?.id, name: 'linear', path: repos.linear.dir, bare: false });
+  it('GET /api/repos lists recent and scanned repositories (none yet)', async () => {
+    expect(json<ReposResponse>(await get('/api/repos'))).toEqual({
+      home: expect.any(String),
+      recent: [],
+      found: [],
+      scan: { scannedAt: expect.any(Number), roots: [] },
+    });
   });
 
   it('GET /api/repos/:id describes HEAD and the graph size', async () => {

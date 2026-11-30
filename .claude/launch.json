@@ -9,6 +9,7 @@
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/merges",
+        "--new",
         "--no-open",
         "--port",
         "4790"
@@ -24,6 +25,7 @@
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/branches",
+        "--new",
         "--no-open",
         "--port",
         "4791"
@@ -39,6 +41,7 @@
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/shallow",
+        "--new",
         "--no-open",
         "--port",
         "4792"
@@ -54,6 +57,7 @@
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/files",
+        "--new",
         "--no-open",
         "--port",
         "4793"
@@ -69,6 +73,7 @@
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/conflicts",
+        "--new",
         "--no-open",
         "--port",
         "4794"
@@ -84,6 +89,7 @@
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/partial",
+        "--new",
         "--no-open",
         "--port",
         "4795"

@@ -6,6 +6,8 @@ import { z } from 'zod';
 export const ApiErrorBody = z.object({
   error: z.string(),
   message: z.string(),
+  /** Per-field messages for a form, by field ("jira.baseUrl", "scanRoots.1"). */
+  fields: z.record(z.string(), z.string()).optional(),
 });
 export type ApiErrorBody = z.infer<typeof ApiErrorBody>;
 
@@ -16,7 +18,7 @@ export const HealthResponse = z.object({
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
-/** Short hash of a repository's absolute path. The client never sends raw paths. */
+/** Short hash of a repository's absolute path. The client sends raw paths only to open one. */
 export const RepoId = z.string().regex(/^[0-9a-f]{12}$/, 'expected a 12-character repository id');
 
 export const RepoSummary = z.object({
@@ -27,10 +29,85 @@ export const RepoSummary = z.object({
 });
 export type RepoSummary = z.infer<typeof RepoSummary>;
 
+// ---------------------------------------------------------------------------
+// Repositories: recents, scan roots, opening a path (PLAN §8)
+
+/** Recent repositories kept (PLAN §8). */
+export const RECENT_LIMIT = 20;
+/** How many folders below a scan root repositories are looked for. */
+export const SCAN_DEPTH = 4;
+export const MAX_SCAN_ROOTS = 20;
+
+/** A repository in the switcher and on the home page. */
+export const RepoListEntry = z.object({
+  id: RepoId,
+  name: z.string(),
+  path: z.string(),
+  /** When it was last opened in gittree (unix seconds); null: found by the scan, never opened. */
+  openedAt: z.number().int().nullable(),
+  /** The folder isn't there (moved or deleted, or on a disk that isn't mounted). */
+  missing: z.boolean(),
+});
+export type RepoListEntry = z.infer<typeof RepoListEntry>;
+
+export const ScanRootStatus = z.object({
+  /** As written in Settings (may start with `~`). */
+  path: z.string(),
+  /** Repositories found under it. */
+  found: z.number().int().nonnegative(),
+  /** Why it couldn't be scanned, or not completely ("not found"); null: fine. */
+  problem: z.string().nullable(),
+});
+export type ScanRootStatus = z.infer<typeof ScanRootStatus>;
+
 export const ReposResponse = z.object({
-  repos: z.array(RepoSummary),
+  /** The home folder: paths under it are shown as `~/…`. */
+  home: z.string(),
+  /** Opened in gittree, newest first (at most RECENT_LIMIT). */
+  recent: z.array(RepoListEntry),
+  /** Found under the scan roots and not recent, by name. */
+  found: z.array(RepoListEntry),
+  scan: z.object({
+    /** When the scan roots were last scanned (unix seconds); null: not yet. */
+    scannedAt: z.number().int().nullable(),
+    roots: z.array(ScanRootStatus),
+  }),
 });
 export type ReposResponse = z.infer<typeof ReposResponse>;
+
+/** A path typed into the switcher (`~` allowed): a repository, or a folder that may hold some. */
+export const OpenRequest = z.object({ path: z.string().trim().min(1).max(4096) });
+export type OpenRequest = z.infer<typeof OpenRequest>;
+
+export const OpenResponse = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('repo'), repo: RepoSummary }),
+  z.object({
+    kind: z.literal('folder'),
+    /** The folder's real path. */
+    path: z.string(),
+    /** Repositories under it (SCAN_DEPTH levels deep); null: not looked for (the home folder or a disk's root). */
+    found: z.number().int().nonnegative().nullable(),
+    /** It is a scan root already. */
+    scanRoot: z.boolean(),
+  }),
+]);
+export type OpenResponse = z.infer<typeof OpenResponse>;
+
+/** Folder suggestions for a partly typed path. */
+export const DirsQuery = z.object({ path: z.string().max(4096) });
+export type DirsQuery = z.infer<typeof DirsQuery>;
+
+export const DirSuggestion = z.object({
+  name: z.string(),
+  /** The path field's text when it is picked (a leading `~` stays). */
+  path: z.string(),
+  /** A git repository: picking it opens it. */
+  repo: z.boolean(),
+});
+export type DirSuggestion = z.infer<typeof DirSuggestion>;
+
+export const DirsResponse = z.object({ dirs: z.array(DirSuggestion) });
+export type DirsResponse = z.infer<typeof DirsResponse>;
 
 /** Full commit hash: 40 hex characters (SHA-1 repositories) or 64 (SHA-256). */
 export const Sha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'expected a full commit hash');
@@ -71,7 +148,7 @@ export const SnapshotPayload = z.object({ snapshot: z.string() });
 export type SnapshotPayload = z.infer<typeof SnapshotPayload>;
 
 // ---------------------------------------------------------------------------
-// Settings. M2 reads them from the config file; M4 adds the Settings view.
+// Settings: config.json, edited in the Settings view (or by hand)
 
 export const JiraSettings = z.object({
   /** e.g. https://acme.atlassian.net. Keys link to `<baseUrl>/browse/KEY-1`; null: keys aren't links. */
@@ -82,13 +159,33 @@ export const JiraSettings = z.object({
 export type JiraSettings = z.infer<typeof JiraSettings>;
 
 export const SettingsResponse = z.object({
-  /** The config file, for hints such as "set jira.baseUrl in …". */
+  /** The config file. */
   path: z.string(),
+  /** The file's content as read; a save sends it back, so edits made by hand meanwhile aren't overwritten. */
+  revision: z.string(),
   jira: JiraSettings,
+  /** Folders searched for repositories, as written (`~` allowed). */
+  scanRoots: z.array(z.string()),
   /** What couldn't be used (unreadable JSON, invalid values); everything else still applies. */
   problems: z.array(z.string()),
 });
 export type SettingsResponse = z.infer<typeof SettingsResponse>;
+
+/** The Settings view's Save: everything it edits. Other keys in config.json are kept. */
+export const SettingsUpdate = z.object({
+  revision: z.string().max(100),
+  jira: z.object({
+    /** '' or null: keys aren't links. */
+    baseUrl: z.string().max(2000).nullable(),
+    projectKeys: z.array(z.string().max(100)).max(100),
+  }),
+  scanRoots: z.array(z.string().max(4096)).max(MAX_SCAN_ROOTS),
+});
+export type SettingsUpdate = z.infer<typeof SettingsUpdate>;
+
+/** Adds one scan root (the switcher's offer for a folder that holds repositories). */
+export const ScanRootRequest = z.object({ path: z.string().trim().min(1).max(4096) });
+export type ScanRootRequest = z.infer<typeof ScanRootRequest>;
 
 // ---------------------------------------------------------------------------
 // History graph

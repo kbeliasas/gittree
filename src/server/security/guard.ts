@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { CLI_OPEN_PATH } from '../instance/instance.ts';
 import { messagePage, SIGN_IN_HINT } from './pages.ts';
 import type { Session } from './session.ts';
 
@@ -37,7 +38,8 @@ const CONTENT_SECURITY_POLICY = [
  *  2. Origin, when sent, must be this server (or the dev server) — blocks cross-origin writes.
  *  3. Sec-Fetch-Site must not be cross-site; same-site (another localhost port) only
  *     for top-level navigations — other local servers can't call the API.
- *  4. A valid session cookie, except on /auth where the one-time token is swapped for it.
+ *  4. A valid session cookie, except on /auth where the one-time token is swapped for it, and on
+ *     the CLI's hand-off, which needs the secret from server.json instead.
  * No CORS headers are ever sent, so other origins can't read responses either.
  */
 export function installGuard(app: FastifyInstance, options: GuardOptions): void {
@@ -66,7 +68,8 @@ export function installGuard(app: FastifyInstance, options: GuardOptions): void 
       return deny(request, reply, 403, 'cross_site', 'Cross-site requests are not allowed.');
     }
 
-    if (pathOf(request) === AUTH_PATH) return; // the auth route checks the token itself
+    // The auth route checks the one-time token itself; the CLI's hand-off checks server.json's secret.
+    if (pathOf(request) === AUTH_PATH || pathOf(request) === CLI_OPEN_PATH) return;
 
     if (!options.session.isValidCookie(request.cookies[cookieNameFor(port)])) {
       return deny(request, reply, 401, 'unauthorized', 'Open the link printed by gittree in your terminal.');

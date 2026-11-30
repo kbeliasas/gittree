@@ -390,7 +390,7 @@ function Linked({ text, matcher, jiraBase }: { text: string; matcher: JiraMatche
 function JiraKey({ jiraKey, jiraBase, configPath }: { jiraKey: string; jiraBase: string | null; configPath: string | undefined }) {
   const className = 'rounded bg-zinc-100 px-1.5 text-xs font-medium dark:bg-zinc-800';
   if (!jiraBase) {
-    const hint = configPath ? `Set jira.baseUrl in ${configPath} to link Jira issues` : undefined;
+    const hint = configPath ? 'Set the Jira base URL in Settings to link issues' : undefined;
     return (
       <span className={className} title={hint}>
         {jiraKey}

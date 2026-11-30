@@ -2,6 +2,7 @@ import { QueryClient, queryOptions } from '@tanstack/react-query';
 
 import {
   CommitDetails,
+  DirsResponse,
   FileDiff,
   GraphPayload,
   HealthResponse,
@@ -31,8 +32,18 @@ export const queryClient = new QueryClient({
 export const healthQuery = () =>
   queryOptions({ queryKey: ['health'], queryFn: ({ signal }) => getJson('/api/health', HealthResponse, signal) });
 
+/** Recent repositories and the scan roots' (the first request after a start or a settings change scans). */
 export const reposQuery = () =>
   queryOptions({ queryKey: ['repos'], queryFn: ({ signal }) => getJson('/api/repos', ReposResponse, signal) });
+
+/** Folders that complete a partly typed path. Folders change: cached briefly. */
+export const dirsQuery = (path: string) =>
+  queryOptions({
+    queryKey: ['dirs', path],
+    queryFn: ({ signal }) => getJson(`/api/fs/dirs?${new URLSearchParams({ path })}`, DirsResponse, signal),
+    staleTime: 10_000,
+    gcTime: 30_000,
+  });
 
 export const repoInfoQuery = (repoId: string) =>
   queryOptions({
@@ -63,7 +74,7 @@ export const treeQuery = (repoId: string, at: string) =>
     structuralSharing: false,
   });
 
-/** Read from the config file on every request, so a page reload picks up hand edits (M4 adds the Settings view). */
+/** Read from the config file on every request: a page reload picks up hand edits; Settings' Save updates it. */
 export const settingsQuery = () =>
   queryOptions({ queryKey: ['settings'], queryFn: ({ signal }) => getJson('/api/settings', SettingsResponse, signal) });
 

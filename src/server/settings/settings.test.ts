@@ -18,9 +18,10 @@ function folder(content?: string): string {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 describe('defaultConfigDir', () => {
-  it('follows XDG_CONFIG_HOME, else ~/.config', () => {
+  it('follows XDG_CONFIG_HOME, else ~/.config, always as a full path', () => {
     expect(defaultConfigDir({ XDG_CONFIG_HOME: '/x/config' })).toBe('/x/config/gittree');
     expect(defaultConfigDir({})).toBe(join(homedir(), '.config', 'gittree'));
+    expect(defaultConfigDir({ XDG_CONFIG_HOME: 'rel/config' })).toBe(join(process.cwd(), 'rel', 'config', 'gittree'));
   });
 });
 
@@ -29,9 +30,29 @@ describe('readSettings', () => {
     const dir = folder();
     expect(await readSettings(dir)).toEqual({
       path: join(dir, CONFIG_FILE),
+      revision: 'none',
       jira: { baseUrl: null, projectKeys: [] },
+      scanRoots: [],
       problems: [],
     });
+  });
+
+  it('names each version of the file with a revision', async () => {
+    const a = await readSettings(folder('{}'));
+    const b = await readSettings(folder('{ }'));
+    expect(a.revision).toMatch(/^[0-9a-f]{16}$/);
+    expect(b.revision).not.toBe(a.revision);
+    expect((await readSettings(folder('{}'))).revision).toBe(a.revision);
+  });
+
+  it('reads scan roots: full paths or ~, without trailing slashes, each once', async () => {
+    const dir = folder(JSON.stringify({ scanRoots: ['~/code/', '/work', '~/code', 'relative', 7, '~'] }));
+    const settings = await readSettings(dir);
+    expect(settings.scanRoots).toEqual(['~/code', '/work', '~']);
+    expect(settings.problems).toEqual(['Ignored scan roots that aren\'t full paths: "relative", 7.']);
+    expect((await readSettings(folder(JSON.stringify({ scanRoots: '~/code' })))).problems).toEqual([
+      expect.stringMatching(/"scanRoots" should be a list/),
+    ]);
   });
 
   it('reads the Jira base URL and project keys', async () => {
@@ -43,7 +64,7 @@ describe('readSettings', () => {
   });
 
   it('accepts keys as one comma-separated string, and settings it does not know yet', async () => {
-    const dir = folder(JSON.stringify({ scanRoots: ['~/code'], jira: { projectKeys: 'SHOP, OPS' } }));
+    const dir = folder(JSON.stringify({ theme: 'dark', jira: { projectKeys: 'SHOP, OPS' } }));
     expect(await readSettings(dir)).toMatchObject({ jira: { baseUrl: null, projectKeys: ['SHOP', 'OPS'] }, problems: [] });
   });
 

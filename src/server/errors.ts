@@ -7,11 +7,14 @@ export class HttpError extends Error {
   override readonly name = 'HttpError';
   readonly statusCode: number;
   readonly code: string;
+  /** Per-field messages for a form. */
+  readonly fields: Record<string, string> | undefined;
 
-  constructor(statusCode: number, code: string, message: string) {
+  constructor(statusCode: number, code: string, message: string, fields?: Record<string, string>) {
     super(message);
     this.statusCode = statusCode;
     this.code = code;
+    this.fields = fields;
   }
 }
 
@@ -20,7 +23,9 @@ export function installErrorHandler(app: FastifyInstance): void {
     reply.header('Cache-Control', 'no-store');
 
     if (error instanceof HttpError) {
-      return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      if (error.statusCode >= 500) request.log.error({ err: error }, 'request failed');
+      const fields = error.fields ? { fields: error.fields } : {};
+      return reply.code(error.statusCode).send({ error: error.code, message: error.message, ...fields });
     }
     if (error instanceof GitError) {
       request.log.warn({ err: error }, 'git command failed');

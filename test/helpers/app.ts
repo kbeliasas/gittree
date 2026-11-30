@@ -1,12 +1,18 @@
 import type { LightMyRequestResponse } from 'fastify';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { inject } from 'vitest';
 
 import { createApp, type App } from '../../src/server/app.ts';
 import { GitRunner } from '../../src/server/git/runner.ts';
+import { Recents } from '../../src/server/repos/recents.ts';
 import { RepoRegistry } from '../../src/server/repos/registry.ts';
 import { resolveRepo, type Repo } from '../../src/server/repos/repo.ts';
+import { Scanner } from '../../src/server/repos/scan.ts';
 import type { ApiRateLimit } from '../../src/server/security/rate-limit.ts';
 import { Session } from '../../src/server/security/session.ts';
+import { readSettings } from '../../src/server/settings/settings.ts';
 
 /** inject() never listens, so tests pick the port the Host check expects. */
 export const TEST_PORT = 47_123;
@@ -17,14 +23,35 @@ export interface TestApp {
   session: Session;
   repos: Repo[];
   git: GitRunner;
+  registry: RepoRegistry;
+  /** gittree's settings folder for this app (config.json, recents.json). */
+  configDir: string;
 }
 
-export async function makeTestApp(
-  repoDirs: readonly string[],
-  options: { webRoot?: string | null; extraOrigins?: string[]; configDir?: string; rateLimit?: ApiRateLimit; fetchTimeoutMs?: number } = {},
-): Promise<TestApp> {
+export interface TestAppOptions {
+  webRoot?: string | null;
+  extraOrigins?: string[];
+  /** Default: a new empty folder in the run's scratch folder (never the user's settings, never the fixtures). */
+  configDir?: string;
+  /** The home folder, for `~` in paths. Default: the real one. */
+  home?: string;
+  rateLimit?: ApiRateLimit;
+  fetchTimeoutMs?: number;
+  /** Turns on the CLI's hand-off route. */
+  instanceSecret?: string;
+}
+
+/** A new empty settings folder in the test run's scratch folder. */
+export function tempConfigDir(): string {
+  return realpathSync(mkdtempSync(join(inject('scratch'), 'config-')));
+}
+
+/** The app with these repositories opened (not recorded as recent: recents.json starts empty). */
+export async function makeTestApp(repoDirs: readonly string[], options: TestAppOptions = {}): Promise<TestApp> {
   const git = new GitRunner();
-  const registry = new RepoRegistry();
+  const configDir = options.configDir ?? tempConfigDir();
+  const scanner = new Scanner(async () => (await readSettings(configDir)).scanRoots, { home: options.home });
+  const registry = new RepoRegistry(git, { recents: new Recents(configDir), scanner, home: options.home, warn: () => {} });
   const repos: Repo[] = [];
   for (const dir of repoDirs) repos.push(registry.add(await resolveRepo(git, dir)));
   const session = new Session();
@@ -33,15 +60,15 @@ export async function makeTestApp(
     gitVersion: '2.99.0',
     registry,
     session,
-    // Never the user's own settings: a folder that doesn't exist unless a test passes one.
-    configDir: options.configDir ?? join(repoDirs[0] ?? '/nonexistent', '.no-gittree-config'),
+    configDir,
     webRoot: options.webRoot ?? null,
     port: TEST_PORT,
     extraOrigins: options.extraOrigins,
     rateLimit: options.rateLimit,
     fetchTimeoutMs: options.fetchTimeoutMs,
+    instanceSecret: options.instanceSecret,
   });
-  return { app, session, repos, git };
+  return { app, session, repos, git, registry, configDir };
 }
 
 /** Signs in through /auth and returns the Cookie header value. */

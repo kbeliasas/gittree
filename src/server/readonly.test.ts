@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
+import { readdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { fixtureGit } from '../../test/fixtures/build.ts';
-import { HOST, makeTestApp, signIn, type TestApp } from '../../test/helpers/app.ts';
+import { HOST, makeTestApp, signIn, tempConfigDir, type TestApp } from '../../test/helpers/app.ts';
 import { NO_LAZY_FETCH_SUPPORTED } from '../../test/helpers/git.ts';
 import type { Repo } from './repos/repo.ts';
+import { CONFIG_FILE } from './settings/settings.ts';
 
 /**
  * PLAN.md §11: every endpoint except fetch must leave every file of every
@@ -25,10 +26,20 @@ interface Sample {
   merge: string | null;
 }
 
-const SAMPLES: Record<string, (sample: Sample) => string[]> = {
+/** A GET by its URL, or another method with a JSON body. */
+type SampleRequest = string | { method: 'POST' | 'DELETE'; url: string; payload?: object };
+
+const SAMPLES: Record<string, (sample: Sample) => SampleRequest[]> = {
   'GET /api/health': () => ['/api/health'],
   'GET /api/settings': () => ['/api/settings'],
   'GET /api/repos': () => ['/api/repos'],
+  // Opening, recents and scans write gittree's own files (in the test's settings folder), never a repository.
+  'POST /api/repos': ({ repo }) => [{ method: 'POST', url: '/api/repos', payload: { path: repo.path } }],
+  'POST /api/repos/:id/open': ({ repo }) => [{ method: 'POST', url: `/api/repos/${repo.id}/open` }],
+  'DELETE /api/recents/:id': ({ repo }) => [{ method: 'DELETE', url: `/api/recents/${repo.id}` }],
+  'POST /api/scan': () => [{ method: 'POST', url: '/api/scan' }],
+  'POST /api/settings/scan-roots': () => [{ method: 'POST', url: '/api/settings/scan-roots', payload: { path: fixtures.root } }],
+  'GET /api/fs/dirs': ({ repo }) => [`/api/fs/dirs?path=${encodeURIComponent(`${repo.path}/`)}`],
   'GET /api/repos/:id': ({ repo }) => [`/api/repos/${repo.id}`],
   'GET /api/repos/:id/graph': ({ repo }) => [`/api/repos/${repo.id}/graph`, `/api/repos/${repo.id}/graph?order=topo&limit=3`],
   'GET /api/repos/:id/snapshot': ({ repo }) => [`/api/repos/${repo.id}/snapshot`],
@@ -52,10 +63,11 @@ const SAMPLES: Record<string, (sample: Sample) => string[]> = {
 };
 
 /**
- * Routes that never touch a repository, and fetch: the one write, which updates remote-tracking
- * refs, tags and FETCH_HEAD (routes/fetch.test.ts runs it on throwaway clones).
+ * Routes that never touch a repository (sign-in; Settings' Save, which writes only config.json and
+ * needs the file's revision: routes/settings.test.ts), and fetch: the one write, which updates
+ * remote-tracking refs, tags and FETCH_HEAD (routes/fetch.test.ts runs it on throwaway clones).
  */
-const EXEMPT = new Set(['GET /auth', 'POST /api/repos/:id/fetch']);
+const EXEMPT = new Set(['GET /auth', 'PUT /api/settings', 'POST /api/repos/:id/fetch']);
 
 const fixtures = inject('fixtures');
 const PARTIAL_CLONES: ReadonlySet<string> = new Set([fixtures.repos.partial.dir, fixtures.repos.partialBare.dir]);
@@ -67,7 +79,13 @@ let samples: Sample[];
 beforeAll(async () => {
   // Older git ignores GIT_NO_LAZY_FETCH and would download into the partial clones.
   const dirs = Object.values(fixtures.repos).map((repo) => repo.dir);
-  t = await makeTestApp(dirs.filter((dir) => NO_LAZY_FETCH_SUPPORTED || !PARTIAL_CLONES.has(dir)));
+  // The scan walks the fixtures too (POST /api/scan).
+  const configDir = tempConfigDir();
+  writeFileSync(join(configDir, CONFIG_FILE), JSON.stringify({ scanRoots: [fixtures.root] }));
+  t = await makeTestApp(
+    dirs.filter((dir) => NO_LAZY_FETCH_SUPPORTED || !PARTIAL_CLONES.has(dir)),
+    { configDir },
+  );
   cookie = await signIn(t);
   samples = t.repos.map((repo) => {
     const git = (...args: string[]) => fixtureGit(fixtures, repo.path, args);
@@ -95,16 +113,17 @@ describe('read-only guarantee', () => {
     const before = snapshot(fixtures.root);
     const missing: string[] = [];
     for (const sample of samples) {
-      for (const urls of Object.values(SAMPLES)) {
-        for (const url of urls(sample)) {
-          const response = await t.app.inject({ url, headers: { host: HOST, cookie } });
-          const what = `${url} for ${sample.repo.name}`;
+      for (const requests of Object.values(SAMPLES)) {
+        for (const request of requests(sample)) {
+          const { method, url, payload } = typeof request === 'string' ? { method: 'GET' as const, url: request, payload: undefined } : request;
+          const response = await t.app.inject({ method, url, payload, headers: { host: HOST, cookie } });
+          const what = `${method} ${url} for ${sample.repo.name}`;
           if (PARTIAL_CLONES.has(sample.repo.path) && response.statusCode === 409) {
             expect(response.json<{ error: string }>().error, what).toBe('objects_missing');
             missing.push(what);
             continue;
           }
-          expect(response.statusCode, what).toBe(200);
+          expect([200, 204], what).toContain(response.statusCode);
         }
       }
     }

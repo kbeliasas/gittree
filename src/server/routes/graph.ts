@@ -22,7 +22,7 @@ export function graphRoutes(app: App, options: { git: GitRunner; registry: RepoR
     '/api/repos/:id/graph',
     { schema: { params: RepoParams, querystring: GraphQuery, response: { 200: GraphPayload } } },
     async (request, reply) => {
-      const repo = findRepo(registry, request.params.id);
+      const repo = await findRepo(registry, request.params.id);
       const { order, limit, cursor } = request.query;
       const signal = clientGoneSignal(reply.raw);
       const snapshot = await readSnapshot(git, repo, signal);
@@ -53,7 +53,7 @@ export function graphRoutes(app: App, options: { git: GitRunner; registry: RepoR
     '/api/repos/:id/snapshot',
     { schema: { params: RepoParams, response: { 200: SnapshotPayload } } },
     async (request, reply) => {
-      const repo = findRepo(registry, request.params.id);
+      const repo = await findRepo(registry, request.params.id);
       return { snapshot: (await readSnapshot(git, repo, clientGoneSignal(reply.raw))).id };
     },
   );
@@ -62,7 +62,7 @@ export function graphRoutes(app: App, options: { git: GitRunner; registry: RepoR
     '/api/repos/:id/messages',
     { schema: { params: RepoParams, querystring: MessagesQuery, response: { 200: MessagesPayload } } },
     async (request, reply) => {
-      const repo = findRepo(registry, request.params.id);
+      const repo = await findRepo(registry, request.params.id);
       const { order, limit } = request.query;
       const signal = clientGoneSignal(reply.raw);
       const snapshot = await readSnapshot(git, repo, signal);
