@@ -16,6 +16,7 @@ import { consoleLogger, redactToken } from './logger.ts';
 import type { RepoRegistry } from './repos/registry.ts';
 import { authRoutes } from './routes/auth.ts';
 import { commitRoutes } from './routes/commits.ts';
+import { fetchRoutes } from './routes/fetch.ts';
 import { graphRoutes } from './routes/graph.ts';
 import { healthRoutes } from './routes/health.ts';
 import { repoRoutes } from './routes/repos.ts';
@@ -52,6 +53,8 @@ export interface AppOptions {
   logRequests?: boolean;
   /** Cap on /api requests. Defaults to API_RATE_LIMIT; tests lower it. */
   rateLimit?: ApiRateLimit;
+  /** How long a fetch may run. Defaults to FETCH_TIMEOUT_MS; tests shorten it. */
+  fetchTimeoutMs?: number;
 }
 
 declare module 'fastify' {
@@ -98,6 +101,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   graphRoutes(app, { git: options.git, registry: options.registry });
   commitRoutes(app, { git: options.git, registry: options.registry });
   searchRoutes(app, { git: options.git, registry: options.registry });
+  fetchRoutes(app, { git: options.git, registry: options.registry, timeoutMs: options.fetchTimeoutMs });
   settingsRoutes(app, { configDir: options.configDir });
   await registerWeb(fastify, { webRoot: options.webRoot });
 

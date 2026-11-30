@@ -182,6 +182,8 @@ describe('API', () => {
       name: 'linear',
       head: { branch: 'main', sha: repos.linear.shas.head },
       commitCount: 6,
+      remotes: [],
+      fetchedAt: null,
     });
     expect(json<RepoInfo>(await get(`/api/repos/${detached?.id}`)).head.branch).toBeNull();
     expect(json<RepoInfo>(await get(`/api/repos/${empty?.id}`))).toMatchObject({ head: { sha: null }, commitCount: 0 });

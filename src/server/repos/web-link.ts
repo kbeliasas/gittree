@@ -1,24 +1,11 @@
 import type { WebLink } from '../../shared/api.ts';
-import type { GitRunner } from '../git/runner.ts';
-import type { Repo } from './repo.ts';
 
 /**
  * Where the repository's commits can be viewed on the web, from the URL of
- * `origin` (or else `upstream`, or else the first remote). Only a link is
- * built; no hosting API is called (PLAN §2: hosting APIs are out of v1).
+ * `origin` (or else `upstream`, or else the first remote; see readRemoteUrls).
+ * Only a link is built; no hosting API is called (PLAN §2: hosting APIs are out of v1).
  */
-export async function readWebLink(git: GitRunner, repo: Repo, signal?: AbortSignal): Promise<WebLink | null> {
-  const result = await git.run('config', {
-    cwd: repo.path,
-    signal,
-    args: ['--get-regexp', '^remote\\..*\\.url$'],
-    okExitCodes: [0, 1], // 1: no remotes
-  });
-  const remotes = new Map<string, string>();
-  for (const line of result.stdout.toString('utf8').split('\n')) {
-    const match = /^remote\.(.+)\.url (.+)$/.exec(line);
-    if (match && !remotes.has(match[1]!)) remotes.set(match[1]!, match[2]!.trim());
-  }
+export function pickWebLink(remotes: ReadonlyMap<string, string>): WebLink | null {
   const url = remotes.get('origin') ?? remotes.get('upstream') ?? remotes.values().next().value;
   return url === undefined ? null : webLinkFor(url);
 }

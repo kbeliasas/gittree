@@ -59,8 +59,16 @@ export const RepoInfo = RepoSummary.extend({
   commitCount: z.number().int().nonnegative(),
   /** From `origin` (or the first remote), when it is a known hosting service. */
   web: WebLink.nullable(),
+  /** Names of the configured remotes, sorted; Fetch needs at least one. */
+  remotes: z.array(z.string()),
+  /** When the repository was last fetched (FETCH_HEAD's modification time, unix seconds); null: never. */
+  fetchedAt: z.number().int().nullable(),
 });
 export type RepoInfo = z.infer<typeof RepoInfo>;
+
+/** The refs snapshot alone (PLAN §5): the page compares it with its graph's to notice that the history changed. */
+export const SnapshotPayload = z.object({ snapshot: z.string() });
+export type SnapshotPayload = z.infer<typeof SnapshotPayload>;
 
 // ---------------------------------------------------------------------------
 // Settings. M2 reads them from the config file; M4 adds the Settings view.
@@ -208,6 +216,55 @@ export const SearchEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('error'), error: z.string(), message: z.string() }),
 ]);
 export type SearchEvent = z.infer<typeof SearchEvent>;
+
+// ---------------------------------------------------------------------------
+// Fetch (PLAN §8: `git fetch --all --prune`, the one write)
+
+/** Longest a fetch may run before gittree stops it. */
+export const FETCH_TIMEOUT_SECONDS = 60;
+
+/** A ref the fetch created, moved or deleted (pruned). Annotated tags are peeled to their commit. */
+export const RefChange = z.object({
+  /** Short name: "origin/main", "v1.2.0". */
+  name: z.string(),
+  kind: RefKind,
+  /** The commit before the fetch; absent: the ref is new. */
+  from: Sha.optional(),
+  /** The commit after the fetch; absent: the ref was deleted. */
+  to: Sha.optional(),
+});
+export type RefChange = z.infer<typeof RefChange>;
+
+/**
+ * One line of the fetch's NDJSON stream: progress while git works, then `done` or `error`. The
+ * client stops a fetch by going away; git is killed then, and nothing more is sent.
+ */
+export const FetchEvent = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('progress'),
+    /** The remote being fetched, when the repository has several (git names each in turn). */
+    remote: z.string().nullable(),
+    /** What git is doing, in its words: "Connecting", "Counting objects", "Receiving objects", … */
+    phase: z.string(),
+    percent: z.number().int().min(0).max(100).nullable(),
+  }),
+  z.object({
+    type: z.literal('done'),
+    /** FETCH_HEAD's new modification time (unix seconds). */
+    fetchedAt: z.number().int().nullable(),
+    changes: z.array(RefChange),
+  }),
+  z.object({
+    type: z.literal('error'),
+    error: z.string(),
+    message: z.string(),
+    /** What to do about it, e.g. for authentication problems gittree can't solve (it never prompts). */
+    hint: z.string().optional(),
+    /** Refs that did change: with several remotes, the others may have been fetched before one failed. */
+    changes: z.array(RefChange),
+  }),
+]);
+export type FetchEvent = z.infer<typeof FetchEvent>;
 
 export const TreeQuery = z.object({ at: Sha });
 export type TreeQuery = z.infer<typeof TreeQuery>;

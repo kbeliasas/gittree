@@ -21,7 +21,7 @@ export interface TestApp {
 
 export async function makeTestApp(
   repoDirs: readonly string[],
-  options: { webRoot?: string | null; extraOrigins?: string[]; configDir?: string; rateLimit?: ApiRateLimit } = {},
+  options: { webRoot?: string | null; extraOrigins?: string[]; configDir?: string; rateLimit?: ApiRateLimit; fetchTimeoutMs?: number } = {},
 ): Promise<TestApp> {
   const git = new GitRunner();
   const registry = new RepoRegistry();
@@ -39,6 +39,7 @@ export async function makeTestApp(
     port: TEST_PORT,
     extraOrigins: options.extraOrigins,
     rateLimit: options.rateLimit,
+    fetchTimeoutMs: options.fetchTimeoutMs,
   });
   return { app, session, repos, git };
 }

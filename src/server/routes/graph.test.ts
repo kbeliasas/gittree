@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { DAY, fixtureGit, T0, type FixtureName } from '../../../test/fixtures/build.ts';
 import { HOST, json, makeTestApp, signIn, type TestApp } from '../../../test/helpers/app.ts';
-import type { GraphCommit, GraphPayload, MessagesPayload } from '../../shared/api.ts';
+import type { GraphCommit, GraphPayload, MessagesPayload, SnapshotPayload } from '../../shared/api.ts';
 
 const fixtures = inject('fixtures');
 const { repos } = fixtures;
@@ -230,6 +230,33 @@ describe('GET /api/repos/:id/graph', () => {
     expect((await request(dir, '?order=sideways')).statusCode).toBe(400);
     const missing = await t.app.inject({ url: '/api/repos/000000000000/graph', headers: { host: HOST, cookie } });
     expect(missing.statusCode).toBe(404);
+  });
+});
+
+describe('GET /api/repos/:id/snapshot', () => {
+  const snapshot = async (dir: string) => {
+    const response = await t.app.inject({ url: `/api/repos/${idOf(dir)}/snapshot`, headers: { host: HOST, cookie } });
+    expect(response.statusCode, response.body).toBe(200);
+    return json<SnapshotPayload>(response).snapshot;
+  };
+
+  it("is the graph's snapshot", async () => {
+    for (const dir of [repos.merges.dir, repos.shallow.dir, repos.worktreeLinked.dir, repos.branchesOrigin.dir, repos.empty.dir]) {
+      expect(await snapshot(dir), dir).toBe((await graph(dir)).snapshot);
+    }
+  });
+
+  it('changes when a ref is added or HEAD moves, and only then', async () => {
+    const before = await snapshot(copy);
+    expect(await snapshot(copy)).toBe(before);
+    fixtureGit(fixtures, copy, ['branch', 'snapshot-probe', 'HEAD~1']);
+    const withBranch = await snapshot(copy);
+    expect(withBranch).not.toBe(before);
+    fixtureGit(fixtures, copy, ['checkout', '-q', 'snapshot-probe']);
+    expect(await snapshot(copy)).not.toBe(withBranch);
+    fixtureGit(fixtures, copy, ['checkout', '-q', 'main']);
+    fixtureGit(fixtures, copy, ['branch', '-q', '-D', 'snapshot-probe']);
+    expect(await snapshot(copy)).toBe(before);
   });
 });
 

@@ -1,5 +1,3 @@
-import { Readable } from 'node:stream';
-
 import { SearchQuery, TreePayload, TreeQuery, type SearchEvent } from '../../shared/api.ts';
 import type { App } from '../app.ts';
 import { HttpError } from '../errors.ts';
@@ -9,6 +7,7 @@ import { readSnapshot } from '../graph/graph.ts';
 import { LruCache } from '../lru.ts';
 import type { RepoRegistry } from '../repos/registry.ts';
 import { startSearch } from '../search/search.ts';
+import { ndjson, NDJSON } from './ndjson.ts';
 import { findRepo, RepoParams } from './repos.ts';
 import { clientGoneSignal } from './signal.ts';
 
@@ -40,8 +39,8 @@ export function searchRoutes(app: App, options: { git: GitRunner; registry: Repo
       : remember((await startSearch(git, repo, snapshot, { kind, value, ignoreCase }, { order, limit }, signal)).events, (result) =>
           finished.set(key, result),
         );
-    reply.header('content-type', 'application/x-ndjson; charset=utf-8').header('cache-control', 'no-store');
-    return reply.send(Readable.from(lines(events), { objectMode: false }));
+    reply.header('content-type', NDJSON).header('cache-control', 'no-store');
+    return reply.send(ndjson(events));
   });
 
   app.get(
@@ -65,10 +64,6 @@ export function searchRoutes(app: App, options: { git: GitRunner; registry: Repo
       return payload;
     },
   );
-}
-
-async function* lines(events: AsyncIterable<SearchEvent>): AsyncGenerator<string> {
-  for await (const event of events) yield `${JSON.stringify(event)}\n`;
 }
 
 async function* replay({ matches, total }: Finished): AsyncGenerator<SearchEvent> {

@@ -24,6 +24,30 @@ export const BASE_CONFIG: readonly string[] = [
   'diff.mnemonicPrefix=false',
 ];
 
+/**
+ * `-c` overrides for `git fetch` only: never ask for a username or password, not even through an
+ * askpass program (an empty core.askPass also keeps git from falling back to SSH_ASKPASS).
+ */
+export const FETCH_CONFIG: readonly string[] = ['core.askPass='];
+
+/** Default SSH command for fetches: fail instead of asking for a passphrase, password or host-key confirmation. */
+export const BATCH_SSH_COMMAND = 'ssh -o BatchMode=yes';
+
+/**
+ * The environment for `git fetch` (PLAN §8: it never prompts), from the runner's environment.
+ * Terminal prompts are already off; askpass helpers go too, Git Credential Manager may not open
+ * windows, and SSH runs in batch mode, unless the user configured their own SSH command
+ * (GIT_SSH_COMMAND or GIT_SSH in the environment, or core.sshCommand).
+ */
+export function fetchEnv(base: NodeJS.ProcessEnv, options: { sshCommandConfigured: boolean }): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base, GCM_INTERACTIVE: 'never' };
+  delete env.GIT_ASKPASS;
+  delete env.SSH_ASKPASS;
+  delete env.SSH_ASKPASS_REQUIRE;
+  if (!env.GIT_SSH_COMMAND && !env.GIT_SSH && !options.sshCommandConfigured) env.GIT_SSH_COMMAND = BATCH_SSH_COMMAND;
+  return env;
+}
+
 export function gitEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(base)) {
