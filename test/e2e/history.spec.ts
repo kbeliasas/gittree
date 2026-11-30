@@ -136,10 +136,10 @@ test('clicking a branch badge focuses the branch; Esc clears it', async () => {
 test('the order toggle switches to topo order and keeps the selection', async () => {
   await rowNamed('SHOP-12 Login API client').click();
   const selection = selectedSha();
-  await page.getByRole('button', { name: 'Topo' }).click();
+  await page.getByRole('group', { name: 'Graph order' }).getByRole('button', { name: 'Topo' }).click();
   await expect(page).toHaveURL(/order=topo/);
   expect(selectedSha()).toBe(selection);
-  await expect(page.getByRole('button', { name: 'Topo' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: 'Graph order' }).getByRole('button', { name: 'Topo' })).toHaveAttribute('aria-pressed', 'true');
 
   // Topo order keeps the login branch together, right below its merge (the date-order graph
   // stays on screen until the topo one has loaded).

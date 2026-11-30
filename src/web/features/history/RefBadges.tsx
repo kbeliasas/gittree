@@ -10,6 +10,8 @@ export interface Badge {
   kind: 'branch' | 'remote' | 'tag' | 'head';
   /** The ref a click acts on (branches and remote branches). */
   ref?: GraphRef;
+  /** Every ref the badge stands for: a branch and the remote branch it shares the badge with. */
+  names: string[];
   title: string;
   color: number;
   isHead: boolean;
@@ -31,7 +33,7 @@ export function badgesFor(
   const badges: Badge[] = [];
 
   if (options.detachedHead) {
-    badges.push({ key: 'HEAD', label: 'HEAD', kind: 'head', title: 'HEAD (detached)', color: 0, isHead: true, isDefault: false });
+    badges.push({ key: 'HEAD', label: 'HEAD', kind: 'head', names: [], title: 'HEAD (detached)', color: 0, isHead: true, isDefault: false });
   }
   for (const ref of refs.filter((r) => r.kind === 'local')) {
     const twinName = ref.upstream ?? `origin/${ref.name}`;
@@ -44,6 +46,7 @@ export function badgesFor(
       label: twin ? `${ref.name} ⇅` : ref.name,
       kind: 'branch',
       ref,
+      names: twin ? [ref.name, twin.name] : [ref.name],
       title: parts.filter(Boolean).join(' · '),
       color: colorOf(ref.name),
       isHead,
@@ -56,6 +59,7 @@ export function badgesFor(
       label: ref.name,
       kind: 'remote',
       ref,
+      names: [ref.name],
       title: `${ref.name} (remote branch)`,
       color: colorOf(ref.name),
       isHead: false,
@@ -63,7 +67,16 @@ export function badgesFor(
     });
   }
   for (const ref of refs.filter((r) => r.kind === 'tag')) {
-    badges.push({ key: `tag:${ref.name}`, label: ref.name, kind: 'tag', title: `tag ${ref.name}`, color: colorOf(ref.name), isHead: false, isDefault: false });
+    badges.push({
+      key: `tag:${ref.name}`,
+      label: ref.name,
+      kind: 'tag',
+      names: [ref.name],
+      title: `tag ${ref.name}`,
+      color: colorOf(ref.name),
+      isHead: false,
+      isDefault: false,
+    });
   }
 
   const rank = (b: Badge) => (b.kind === 'head' || b.isHead ? 0 : b.isDefault ? 1 : b.kind === 'branch' ? 2 : b.kind === 'remote' ? 3 : 4);
@@ -77,9 +90,11 @@ interface RefBadgesProps {
   focused: string | null;
   /** A branch badge was clicked: focus it (or unfocus it when it already is). */
   onFocus(ref: GraphRef): void;
+  /** A branch or tag badge was right-clicked: open its menu at the pointer. */
+  onMenu?(badge: Badge, x: number, y: number): void;
 }
 
-export function RefBadges({ badges, focused, onFocus }: RefBadgesProps) {
+export function RefBadges({ badges, focused, onFocus, onMenu }: RefBadgesProps) {
   if (badges.length === 0) return null;
   const shown = badges.slice(0, VISIBLE);
   const hidden = badges.slice(VISIBLE);
@@ -102,9 +117,15 @@ export function RefBadges({ badges, focused, onFocus }: RefBadgesProps) {
           isFocused && 'ring-2 ring-[var(--c)] ring-offset-1 ring-offset-[var(--row-bg)]',
           focusable && 'cursor-pointer hover:brightness-110',
         );
+        const onContextMenu = (event: MouseEvent) => {
+          if (!onMenu || badge.kind === 'head') return;
+          event.preventDefault();
+          event.stopPropagation();
+          onMenu(badge, event.clientX, event.clientY);
+        };
         if (!focusable) {
           return (
-            <span key={badge.key} className={className} style={style} title={badge.title} data-badge={badge.key}>
+            <span key={badge.key} className={className} style={style} title={badge.title} data-badge={badge.key} onContextMenu={onContextMenu}>
               {badge.kind === 'tag' && <span aria-hidden="true">⌂ </span>}
               {badge.label}
             </span>
@@ -119,6 +140,7 @@ export function RefBadges({ badges, focused, onFocus }: RefBadgesProps) {
             title={`${badge.title} — click to ${isFocused ? 'stop focusing' : 'focus this branch'}`}
             aria-pressed={Boolean(isFocused)}
             data-badge={badge.key}
+            onContextMenu={onContextMenu}
             onClick={(event: MouseEvent) => {
               event.stopPropagation();
               onFocus(badge.ref!);

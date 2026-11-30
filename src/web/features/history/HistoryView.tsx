@@ -8,6 +8,7 @@ import { firstParent, parentCount } from '../../graph/dag.ts';
 import { childrenByLine, findRow, type GraphModel } from '../../graph/model.ts';
 import { ancestors, focusBranch, mergedCommits, type BranchFocus } from '../../graph/reach.ts';
 import type { GraphView } from '../../graph/view.ts';
+import { countKept, intersect } from '../../graph/views.ts';
 import { cx } from '../../lib/cx.ts';
 import { numberFormat, plural, shortSha } from '../../lib/format.ts';
 import { commitQuery, settingsQuery } from '../../lib/queries.ts';
@@ -18,8 +19,12 @@ import { DiffPanel } from '../diff/DiffPanel.tsx';
 import { SearchBar } from '../search/SearchBar.tsx';
 import { TicketList } from '../search/TicketList.tsx';
 import { nextMatch, useSearch, type SearchResult } from '../search/useSearch.ts';
+import { BadgeMenu, type BadgeMenuAt } from './BadgeMenu.tsx';
+import { adjust, picksSearch, type BranchPicks } from './branches.ts';
+import { BranchPicker } from './BranchPicker.tsx';
 import { CommitList } from './CommitList.tsx';
 import { emphasisInView, maskInView, useGraph, useHover, useShownGraph, type Emphasis, type LoadedGraph } from './state.ts';
+import { useHistoryViews } from './useHistoryViews.ts';
 
 const route = getRouteApi('/r/$repoId/history');
 
@@ -56,11 +61,20 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
   const order = search.order ?? 'date';
   const query = search.q ?? '';
 
-  // PLAN §8: matches dim the rest, or the rest is hidden and the matches are laid out on their own.
+  const offset = model.payload.page.offset;
+  const focusRef = search.focus ? model.payload.refs.find((r) => r.name === search.focus && r.kind !== 'tag') : undefined;
+  // PLAN §7: branch picks, First-parent and Topology only choose the commits shown…
+  const views = useHistoryViews(graph, search, focusRef ? focusRef.commit - offset : -1);
+  // …and PLAN §8: among them, search matches dim the rest, or the rest is hidden too.
   const [wantBodies, setWantBodies] = useState(false);
   const found = useSearch(repoId, graph, query, wantBodies);
-  const hide = search.matches === 'hide' && found.match !== null;
-  const shown = useShownGraph(graph, hide ? found.match!.rows : null);
+  const match = useMemo((): QueryMatch | null => {
+    if (!found.match) return null;
+    const rows = intersect(model.count, found.match.rows, views.scope)!;
+    return rows === found.match.rows ? found.match : { rows, count: countKept(model.count, rows) };
+  }, [found.match, views.scope, model.count]);
+  const hide = search.matches === 'hide' && match !== null;
+  const shown = useShownGraph(graph, hide ? match!.rows : views.scope);
   const { view } = shown;
   const jiraBase = useQuery(settingsQuery()).data?.jira.baseUrl ?? null;
   const searchInput = useRef<HTMLInputElement>(null);
@@ -117,7 +131,6 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
     [model, selected],
   );
 
-  const focusRef = search.focus ? model.payload.refs.find((r) => r.name === search.focus && r.kind !== 'tag') : undefined;
   const focus = useMemo(
     () =>
       focusRef
@@ -138,14 +151,14 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
   const panelEmphasis = useHover((state) => state.panel);
   useEffect(() => useHover.getState().setRow(null), [view]);
   // Search and focus stay put while the pointer moves; hovering only lights up lines when neither is on.
-  const dimmed = !hide && found.match ? found.match.rows : null;
+  const dimmed = !hide && match ? match.rows : null;
   const steady = useMemo((): Emphasis | null => {
     if (panelEmphasis) return emphasisInView(panelEmphasis, view);
     if (focus) {
       const own = focusEmphasis(focus);
       return emphasisInView(dimmed ? { ...own, rows: own.rows.map((lit, row) => lit & dimmed[row]!) } : own, view);
     }
-    return dimmed ? { kind: 'rows', rows: dimmed, marks: new Map() } : null;
+    return dimmed ? emphasisInView({ kind: 'rows', rows: dimmed, marks: new Map() }, view) : null;
   }, [panelEmphasis, focus, dimmed, view]);
   const hovered = useMemo((): Emphasis | null => {
     if (steady || hoverRow === null || hoverRow >= view.dag.count) return null;
@@ -156,10 +169,10 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
 
   const stepMatch = useCallback(
     (direction: 1 | -1) => {
-      const row = found.match ? nextMatch(found.match.rows, selected, direction) : -1;
+      const row = match ? nextMatch(match.rows, selected, direction) : -1;
       if (row >= 0) select(row, true);
     },
-    [found.match, selected, select],
+    [match, selected, select],
   );
   const setQuery = useCallback(
     (q: string, history: 'push' | 'replace') => {
@@ -176,26 +189,33 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
       if (parseQuery(q).some((term) => isApplied(term) && SERVER_KEYS.has(term.key))) {
         pendingJump.current = q; // the server's matches arrive later
       } else {
-        const match = found.matchFor(q);
-        if (match && match.count > 0 && !match.rows[selected]) {
-          patch = { ...patch, ...selection(nextMatch(match.rows, -1, 1)) };
+        const other = found.matchFor(q);
+        const rows = other ? intersect(model.count, other.rows, views.scope)! : null;
+        if (rows && countKept(model.count, rows) > 0 && !rows[selected]) {
+          patch = { ...patch, ...selection(nextMatch(rows, -1, 1)) };
           replace = false;
         }
       }
       if (Object.keys(patch).length > 0) update(patch, replace);
       focusCommitList();
     },
-    [found, selected, selection, update],
+    [found, model.count, views.scope, selected, selection, update],
   );
   useEffect(() => {
     if (pendingJump.current === null || pendingJump.current !== query) return;
-    if (found.match && found.match.count > 0) {
-      if (found.match.rows[selected]) pendingJump.current = null;
-      else select(nextMatch(found.match.rows, -1, 1));
+    if (match && match.count > 0) {
+      if (match.rows[selected]) pendingJump.current = null;
+      else select(nextMatch(match.rows, -1, 1));
     } else if (!found.server.progress) {
       pendingJump.current = null; // done, and nothing matched
     }
-  }, [query, found.match, found.server.progress, selected, select]);
+  }, [query, match, found.server.progress, selected, select]);
+
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const setPicks = useCallback((picks: BranchPicks) => update(picksSearch(picks)), [update]);
+  const [badgeMenu, setBadgeMenu] = useState<BadgeMenuAt | null>(null);
+  const closeBadgeMenu = useCallback(() => setBadgeMenu(null), []);
+  const openBadgeMenu = useCallback((badge: BadgeMenuAt['badge'], x: number, y: number) => setBadgeMenu({ badge, x, y }), []);
 
   const diffOpen = search.file !== undefined;
   useHistoryKeys({
@@ -208,8 +228,11 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
     openFile,
     openFirstFile,
     closeDiff,
-    stepMatch: found.match ? stepMatch : null,
+    stepMatch: match ? stepMatch : null,
     focusSearch: () => searchInput.current?.focus(),
+    toggleFirstParent: () => update({ fp: search.fp ? undefined : true }),
+    toggleTopology: () => update({ topology: search.topology ? undefined : true }),
+    openBranches: () => setPickerOpen(true),
   });
   const viewSelected = view.viewOf[selected] ?? -1;
 
@@ -232,7 +255,7 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
           />
           <MatchCount
             terms={found.terms}
-            match={found.match}
+            match={match}
             loading={found.loadingBodies}
             bodiesFailed={found.bodiesError}
             server={found.server}
@@ -253,14 +276,33 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
           onOrder={(next) => update({ order: next === 'date' ? undefined : next })}
           matches={query === '' ? null : search.matches === 'hide' ? 'hide' : 'dim'}
           onMatches={(next) => update({ matches: next === 'hide' ? 'hide' : undefined })}
+          firstParent={search.fp === true}
+          onFirstParent={(on) => update({ fp: on ? true : undefined })}
+          topology={search.topology === true}
+          onTopology={(on) => update({ topology: on ? true : undefined })}
+          picker={
+            <BranchPicker
+              picks={views.picks}
+              branches={views.branches}
+              head={views.head}
+              open={pickerOpen}
+              onOpenChange={setPickerOpen}
+              onChange={setPicks}
+            />
+          }
+          shownCount={view.dag.count}
           focusName={search.focus ?? null}
           focus={focus}
           onClearFocus={() => update({ focus: undefined })}
           onSelect={select}
           switching={switching || shown.switching}
         />
-        {hide && view.dag.count === 0 && !shown.switching ? (
-          <Message title="No commits match">Change the search, or show all commits with Matches: Dim.</Message>
+        {view.dag.count === 0 && !shown.switching ? (
+          hide && match?.count === 0 ? (
+            <Message title="No commits match">Change the search, or show all commits with Matches: Dim.</Message>
+          ) : (
+            <Message title="Nothing to show">These branches and views leave no commits. Pick other branches, or turn First-parent or Topology only off.</Message>
+          )
         ) : (
           <CommitList
             graph={graph}
@@ -268,10 +310,26 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
             selected={viewSelected}
             emphasis={emphasis}
             marked={merged && merged.count > 0 ? maskInView(merged.rows, view) : null}
-            matched={found.match?.rows ?? null}
+            matched={match?.rows ?? null}
+            folded={views.folded}
+            refShown={views.refShown}
             focused={focusRef?.name ?? null}
             onSelect={select}
             onFocusRef={toggleFocus}
+            onBadgeMenu={openBadgeMenu}
+          />
+        )}
+        {badgeMenu && (
+          <BadgeMenu
+            at={badgeMenu}
+            focused={badgeMenu.badge.ref?.name === search.focus}
+            focusable={badgeMenu.badge.ref !== undefined && !badgeMenu.badge.isDefault}
+            canHide={adjust(views.picks, views.branches, views.head, { remove: badgeMenu.badge.names }).names.size > 0}
+            onFocus={() => badgeMenu.badge.ref && toggleFocus(badgeMenu.badge.ref)}
+            onShowOnly={() => setPicks({ preset: 'custom', names: new Set(badgeMenu.badge.names), tags: views.picks.tags })}
+            onHide={() => setPicks(adjust(views.picks, views.branches, views.head, { remove: badgeMenu.badge.names }))}
+            onHideTags={() => setPicks({ ...views.picks, tags: false })}
+            onClose={closeBadgeMenu}
           />
         )}
       </section>
@@ -331,6 +389,11 @@ function cleanSearch(search: HistorySearch): HistorySearch {
   if (search.ws) clean.ws = true;
   if (search.q) clean.q = search.q;
   if (search.matches === 'hide') clean.matches = 'hide';
+  if (search.refs) clean.refs = search.refs;
+  if (search.show) clean.show = search.show;
+  if (search.tags === 'hide') clean.tags = 'hide';
+  if (search.fp) clean.fp = true;
+  if (search.topology) clean.topology = true;
   return clean;
 }
 
@@ -345,7 +408,8 @@ const PAGE_ROWS = 20;
  * closes the diff or clears the focus. Alt shows ancestors on hover. With a diff open, j/k step
  * through the files, and the arrow keys scroll the diff unless the commit list has the focus.
  * PLAN §8: / goes to the search bar, n / N to the next / previous match. Moves stay within the
- * commits shown; from a hidden selection they start where it would be.
+ * commits shown; from a hidden selection they start where it would be. f and t toggle First-parent
+ * and Topology only, b opens the Branches picker.
  */
 function useHistoryKeys(options: {
   view: GraphView;
@@ -364,6 +428,9 @@ function useHistoryKeys(options: {
   /** Steps through search matches; null without a search. */
   stepMatch: ((direction: 1 | -1) => void) | null;
   focusSearch(): void;
+  toggleFirstParent(): void;
+  toggleTopology(): void;
+  openBranches(): void;
 }) {
   const latest = useRef(options);
   latest.current = options;
@@ -376,6 +443,7 @@ function useHistoryKeys(options: {
       }
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
       const { view, selected, select, clearFocus, files, file, openFile, openFirstFile, closeDiff, stepMatch, focusSearch } = latest.current;
+      const { toggleFirstParent, toggleTopology, openBranches } = latest.current;
       const count = view.dag.count;
       const at = view.viewOf[selected] ?? -1;
       const inList = event.target instanceof Element && event.target.closest('[data-commit-list]') !== null;
@@ -441,6 +509,15 @@ function useHistoryKeys(options: {
         case '/':
           focusSearch();
           break;
+        case 'f':
+          toggleFirstParent();
+          break;
+        case 't':
+          toggleTopology();
+          break;
+        case 'b':
+          openBranches();
+          break;
         case 'Enter': {
           // A focused button or link handles Enter itself.
           if (file !== null || isInteractive(event.target)) return;
@@ -505,6 +582,14 @@ interface ToolbarProps {
   /** How search misses are shown; null without a search. */
   matches: 'dim' | 'hide' | null;
   onMatches(matches: 'dim' | 'hide'): void;
+  firstParent: boolean;
+  onFirstParent(on: boolean): void;
+  topology: boolean;
+  onTopology(on: boolean): void;
+  /** The Branches picker. */
+  picker: ReactNode;
+  /** Commits the list shows. */
+  shownCount: number;
   focusName: string | null;
   focus: BranchFocus | null;
   onClearFocus(): void;
@@ -512,7 +597,9 @@ interface ToolbarProps {
   switching: boolean;
 }
 
-function Toolbar({ model, order, onOrder, matches, onMatches, focusName, focus, onClearFocus, onSelect, switching }: ToolbarProps) {
+function Toolbar(props: ToolbarProps) {
+  const { model, order, onOrder, matches, onMatches, firstParent, onFirstParent, topology, onTopology, picker, shownCount } = props;
+  const { focusName, focus, onClearFocus, onSelect, switching } = props;
   const { total } = model.payload.page;
   return (
     <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-3 py-1 text-xs dark:border-zinc-800">
@@ -526,6 +613,13 @@ function Toolbar({ model, order, onOrder, matches, onMatches, focusName, focus, 
         ]}
         onChange={onOrder}
       />
+      <Toggle on={firstParent} onChange={onFirstParent} title="Only one branch’s first-parent line: the focused branch’s, else the default branch’s (f)">
+        First-parent
+      </Toggle>
+      <Toggle on={topology} onChange={onTopology} title="Only branch tips, tags, merges, fork points and roots; +N counts what was folded (t)">
+        Topology only
+      </Toggle>
+      {picker}
       {matches && (
         <>
           <span className="text-zinc-500 dark:text-zinc-400">Matches</span>
@@ -580,18 +674,40 @@ function Toolbar({ model, order, onOrder, matches, onMatches, focusName, focus, 
         </div>
       )}
 
-      <span className="ml-auto shrink-0 text-zinc-500 dark:text-zinc-400">
+      <span className="ml-auto shrink-0 text-zinc-500 dark:text-zinc-400" data-commit-count>
         {switching ? (
           'Loading…'
         ) : model.truncated ? (
           <span className="text-amber-700 dark:text-amber-400" title="Older commits aren't loaded; this version shows the newest commits only.">
             Showing the newest {numberFormat.format(model.count)} of {plural(total, 'commit')}
+            {shownCount < model.count && ` · ${numberFormat.format(shownCount)} shown`}
           </span>
+        ) : shownCount < model.count ? (
+          `${numberFormat.format(shownCount)} of ${plural(model.count, 'commit')} shown`
         ) : (
           plural(model.count, 'commit')
         )}
       </span>
     </div>
+  );
+}
+
+function Toggle(props: { on: boolean; onChange(on: boolean): void; title: string; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.on}
+      title={props.title}
+      className={cx(
+        'shrink-0 rounded border px-2 py-0.5',
+        props.on
+          ? 'border-zinc-800 bg-zinc-800 text-white dark:border-zinc-200 dark:bg-zinc-200 dark:text-zinc-900'
+          : 'border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800',
+      )}
+      onClick={() => props.onChange(!props.on)}
+    >
+      {props.children}
+    </button>
   );
 }
 

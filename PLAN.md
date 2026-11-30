@@ -274,12 +274,21 @@ cursor from an older snapshot gets `409 snapshot_changed`.
 - **The URL holds the state** (repo, view, selection, filters): links are bookmarkable and browser Back/Forward
   retrace your exploration.
 - **Filter & focus:**
-  - *Branch visibility* — pick refs (presets: local only · local + origin · hide tags); visible commits are those
-    reachable from the picks; layout reruns in the worker.
-  - *First-parent* — follow first parents from one branch: the default branch, or the focused one. Main as a
-    sequence of merges, in a single lane.
-  - *Topology only* — keep branch tips, tags, merges, fork points and roots; rewrite parents to the nearest kept
-    ancestor (like `--simplify-by-decoration`).
+  - *Branch visibility* — a **Branches** picker: presets All · Local + origin · Local · Current (HEAD's branch
+    and its upstream), a Tags switch and a filterable checklist (with "only"). Visible commits are those the
+    picked branches reach, plus HEAD for presets; tags add reachability only with All (otherwise the switch just
+    hides their badges). Unpicked refs lose their badges. URL: `refs=origin|local|head`, `show=<names>` (a custom
+    pick, space-separated), `tags=hide`. Right-click a branch badge: Focus · Show only this branch · Hide this
+    branch; a tag: Hide tags. Picks aren't remembered per repository (declined).
+  - *First-parent* (`fp=1`, key `f`) — follow first parents from one branch: the default branch's lane-0 tip, or
+    the focused one. Main as a sequence of merges, in a single lane.
+  - *Topology only* (`topology=1`, key `t`) — keep branch tips (of shown refs, and HEAD), merges, roots, rows whose
+    parents aren't loaded, and fork points (two or more children among the shown commits); rewrite parents to the
+    nearest kept ancestor (like `--simplify-by-decoration`). Each kept commit shows `+N`: the shown commits its
+    first-parent line folds before the next kept one.
+  - They combine by intersection (visibility ∧ first-parent ∧ topology, then search Hide), computed on the main
+    thread as 0/1 masks and laid out in the worker. Search counts, dims and steps (n / N) only among the shown
+    commits; the toolbar says "312 of 9,412 commits shown"; `b` opens the picker.
   - *Matches: dim or hide* — dim keeps the full graph; hide re-links each match to its nearest matching ancestor
     so lanes stay connected.
   - *Focus a branch* (click its badge) — highlight commits reachable from it but not from the default branch; mark
@@ -480,7 +489,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M0 | Skeleton — **done** | CLI → server → browser with token; git runner + allowlist; fixture builder; test setup | S |
 | M1 | Graph — **done** | Paged graph endpoint (newest 10k + "N older not shown" notice), lane-layout worker, virtualized list, ref badges, hover, selection, keyboard, URL state, branch focus (badge click), commit summary panel from graph data | L |
 | M2 | Details & diffs — **done** | Details panel (full message, author/committer, merged commits marked in the graph, contained-in, Jira links from the config file, link to the hosting service), file list per parent or conflict resolutions (`--cc`), diff viewer (split/unified, Shiki, word diff, folding, ignore whitespace, large-diff gate), diff keys | M |
-| M3 | Search & focus — **2 of 3 done** | Filter bar + syntax, path/content search, dim/hide, branch visibility, first-parent, topology only. Lands as three pull requests in sequence: (1) search bar, in-browser filters, dim/hide, suggestions, negation, Jira ticket list — **done**; (2) `path:` / `content:` / `regex:` on the server, `path:` suggestions — **done**; (3) branch visibility, first-parent, topology only | L |
+| M3 | Search & focus — **done** | Filter bar + syntax, path/content search, dim/hide, branch visibility, first-parent, topology only. Landed as three pull requests in sequence: (1) search bar, in-browser filters, dim/hide, suggestions, negation, Jira ticket list; (2) `path:` / `content:` / `regex:` on the server, `path:` suggestions; (3) Branches picker and badge menu, first-parent, topology only with +N, keys f / t / b | L |
 | M4 | Repos & fetch | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner | M |
 | M5 | Branches | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link | M |
 | M6 | File history & blame | File finder, history across renames, blame with age tint, blame-before-change | M |
