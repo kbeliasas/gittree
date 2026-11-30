@@ -22,10 +22,22 @@ export interface HistorySearch {
   q?: string;
   /** Hide commits the search doesn't match instead of dimming them. */
   matches?: 'hide';
+  /** Branch visibility preset: local branches, local + origin's, or the current branch (with HEAD). All refs when absent. */
+  refs?: 'local' | 'origin' | 'head';
+  /** A custom branch pick: branch names separated by spaces (ref names can't contain spaces). Wins over `refs`. */
+  show?: string;
+  /** Hide tags: their badges, and the commits only tags reach. */
+  tags?: 'hide';
+  /** First-parent view: one branch's first-parent line (the focused branch's, else the default branch's). */
+  fp?: true;
+  /** Topology only: tips, tags, merges, fork points and roots. */
+  topology?: true;
 }
 
 /** Longer queries are cut off when read from the URL. */
 export const MAX_QUERY_LENGTH = 2_000;
+/** Custom branch picks longer than this are ignored. */
+const MAX_SHOW_LENGTH = 20_000;
 
 const HASH = /^[0-9a-f]{4,64}$/;
 
@@ -43,6 +55,14 @@ export function validateHistorySearch(search: Record<string, unknown>): HistoryS
   if (search.ws === '1') result.ws = true;
   if (typeof search.q === 'string' && search.q.trim() !== '') result.q = search.q.slice(0, MAX_QUERY_LENGTH);
   if (search.matches === 'hide') result.matches = 'hide';
+  if (search.refs === 'local' || search.refs === 'origin' || search.refs === 'head') result.refs = search.refs;
+  if (typeof search.show === 'string' && search.show.length <= MAX_SHOW_LENGTH) {
+    const names = search.show.split(/\s+/).filter((name) => name !== '');
+    if (names.length > 0) result.show = names.join(' ');
+  }
+  if (search.tags === 'hide') result.tags = 'hide';
+  if (search.fp === '1') result.fp = true;
+  if (search.topology === '1') result.topology = true;
   return result;
 }
 
