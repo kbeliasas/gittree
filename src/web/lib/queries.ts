@@ -18,7 +18,7 @@ import { ApiError, getJson, SignedOutError } from './api.ts';
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Repository data changes only when refs move; the refresh banner (M4) will invalidate it.
+      // Repository data changes only when refs move; reloadRepo() refreshes it (Refresh, Fetch, the banner).
       staleTime: Number.POSITIVE_INFINITY,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
@@ -66,6 +66,17 @@ export const treeQuery = (repoId: string, at: string) =>
 /** Read from the config file on every request, so a page reload picks up hand edits (M4 adds the Settings view). */
 export const settingsQuery = () =>
   queryOptions({ queryKey: ['settings'], queryFn: ({ signal }) => getJson('/api/settings', SettingsResponse, signal) });
+
+/**
+ * Loads what depends on refs and HEAD again: the repository's summary, its graph pages and
+ * message bodies. Commits, diffs and file lists are keyed by hash and never change; searches are
+ * keyed by the graph's snapshot, so they follow the new graph on their own.
+ */
+export function reloadRepo(client: QueryClient, repoId: string): Promise<void> {
+  return Promise.all(
+    [['repo', repoId], ['graph', repoId], ['messages', repoId]].map((queryKey) => client.invalidateQueries({ queryKey })),
+  ).then(() => undefined);
+}
 
 /** Commits never change, so details and diffs stay cached for the session. */
 export const commitQuery = (repoId: string, sha: string, compare: CompareWith) =>

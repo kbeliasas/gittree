@@ -6,7 +6,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
 > **Status:** early development (v0.1.0). The History view (commit graph, search, graph views, commit details and
-> diffs) works. The Branches view, File history & blame, Stats and Settings come next; see the [roadmap](#roadmap).
+> diffs) works, and so does Fetch. Settings, the Branches view, File history & blame and Stats come next; see the
+> [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -125,6 +126,18 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   look-alikes such as `UTF-8`, `SHA-256` and `ISO-8601`.
 - No Jira API calls, no tokens.
 
+### Fetch and refresh
+
+- **Fetch** in the header runs `git fetch --all --prune`, with git's progress beside the button; **Stop** ends it.
+  Then the history reloads, and a list shows which remote branches and tags are new, moved or deleted: click one
+  to select its commit.
+- The header shows when the repository was last fetched (`FETCH_HEAD`'s time), by gittree or by you.
+- gittree never asks for passwords or passphrases: a remote that needs them fails with git's own message and a
+  hint (see [Troubleshooting](#troubleshooting)). A fetch that runs longer than 60 seconds is stopped.
+- Work you do in a terminal or an IDE shows up too: when you come back to the tab after branches, tags or HEAD
+  moved, a banner offers to reload the history, and **Refresh** checks and reloads at once. Your selection,
+  search and view stay.
+
 ### Getting around
 
 - Fully usable from the keyboard; see [Keyboard shortcuts](#keyboard-shortcuts).
@@ -220,7 +233,8 @@ does your split/unified choice, which browsers store per port.
 ### The History view
 
 The left column lists the views. **History** works today; the others show the milestone they arrive in. The
-header shows the repository, the checked-out branch, and flags such as *shallow clone*.
+header shows the repository, the checked-out branch and flags such as *shallow clone*; on the right, when the
+repository was last fetched, **Fetch** and **Refresh**.
 
 1. **Read the topology.** Hover commits to follow their branch lines, and hold Alt/⌥ to see a commit's
    ancestors. Switch between **Date** and **Topo** order in the toolbar.
@@ -237,6 +251,8 @@ header shows the repository, the checked-out branch, and flags such as *shallow 
    the default branch as a sequence of merges, or **Topology only** (t) to see just how branches fork and merge.
 7. **Look inside a merge.** Merges get a **vs** switch above their files: compare with each parent, or pick
    **conflicts** to see only how conflicts were resolved.
+8. **Get the latest.** Press **Fetch**: the history reloads and a list shows what changed. If you commit or
+   switch branches in a terminal meanwhile, a banner offers to reload when you come back to the tab.
 
 ### URL parameters
 
@@ -316,6 +332,9 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click **Tickets**, then an issue | Search for that Jira issue; click it again to drop it |
 | Click a changed file | Open its diff |
 | Click **↓ 20**, **↑ 20** or **⋯ N unchanged lines** in a diff | Unfold the context around a change |
+| Click **Fetch** in the header | Fetch every remote; **Stop** ends it |
+| Click a branch or tag in the fetch result | Select the commit it points at now |
+| Click **Refresh**, or **Reload** in the "History changed" banner | Load branches, tags and HEAD again after work elsewhere |
 
 ## Configuration
 
@@ -360,7 +379,11 @@ gittree is designed to be safe to point at any repository on your machine.
   git ignores the setting and may still download them. In a bare partial clone, `.mailmap` may not be applied.
 - A test calls every endpoint on every fixture repository, partial clones included, and checks that no file in
   them changed: refs, index, working tree and object store stay byte-for-byte the same.
-- The one planned exception is an explicit **Fetch** button (`git fetch --all --prune`, [M4](#roadmap)).
+- The one exception is the **Fetch** button: `git fetch --all --prune`, which updates remote-tracking branches,
+  tags and `FETCH_HEAD`, and nothing else; your branches, index and working tree stay as they are. It never
+  prompts: terminal prompts and askpass helpers are off, Git Credential Manager may not open windows, and SSH runs
+  in batch mode unless you set up your own SSH command (`GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand`). It
+  stops after 60 seconds, when you press Stop, or when you close the tab.
 
 **Nothing else can reach it.**
 
@@ -373,7 +396,8 @@ gittree is designed to be safe to point at any repository on your machine.
   responses are never cached.
 - API requests are capped at 1,000 per 10 seconds, far more than the web app sends, so a runaway client can't
   keep git busy. Requests the checks above refuse don't count toward it.
-- No telemetry and no network requests (on git older than 2.44, see the partial-clone note above).
+- No telemetry, and no network requests except the ones Fetch makes to your remotes (and on git older than 2.44,
+  see the partial-clone note above).
 
 Found a way around any of this? Please report it privately, for example through GitHub's private vulnerability
 reporting, rather than in a public issue.
@@ -412,6 +436,14 @@ from the message in the repository, then reload the page.
 
 **"Showing the newest 10,000 of N commits".** gittree loads at most 10,000 commits for now; older history isn't
 shown yet.
+
+**Fetch fails with `Permission denied (publickey)`, `terminal prompts disabled` or `Host key verification
+failed`.** gittree never asks for passwords, passphrases or host-key confirmations. Run `git fetch` in a terminal
+once to save your credentials (with a credential helper), add your key to `ssh-agent` or accept the host key,
+then fetch in gittree again.
+
+**"The fetch took longer than 60 seconds and was stopped".** A remote is unreachable or very slow; `git fetch` in
+a terminal shows what it waits for.
 
 **No hosting-service link next to the hash.** The remote is a local path, or a host gittree doesn't recognize
 (see [Commit details](#commit-details) for the supported ones).
@@ -478,7 +510,7 @@ Test runs build their own copy in a temporary folder; `KEEP_FIXTURES=1 pnpm test
 src/
   shared/      zod schemas and API types used by both sides
   server/      CLI, Fastify app, security guard, git runner and parsers, routes
-  web/         React app: graph layout worker, History view, search, commit details, diff viewer
+  web/         React app: graph layout worker, History view, search, commit details, diff viewer, fetch
 test/
   fixtures/    builder for the fixture repositories
   graph/       lane-layout snapshots, one per fixture and graph order
@@ -501,7 +533,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M1 Graph | Commit graph and lane layout, hover and branch focus, keyboard navigation, URL state |
 | ✅ | M2 Details & diffs | Commit details, file lists, diff viewer, conflict resolutions, Jira and hosting links |
 | ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
-| | M4 Repos & fetch | Settings view, recent repositories and scan roots, Cmd+K palette, a single shared instance, Fetch with progress, a "history changed" banner |
+| 🚧 | M4 Repos & fetch | ✅ Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh. Next: Settings view, recent repositories and scan roots, a single shared instance; then the Cmd+K palette |
 | | M5 Branches | Stale, merged and upstream-gone branches with ahead/behind counts and copyable cleanup commands |
 | | M6 File history & blame | File finder, history across renames, blame tinted by age |
 | | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |

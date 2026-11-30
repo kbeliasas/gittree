@@ -137,7 +137,7 @@ Stats:
 Browser · React SPA  (History · Branches · Files · Stats · Settings)
   │  URL holds all view state · TanStack Query cache · Web Worker: layout (whole graph, search matches)
   │
-  │  HTTP/JSON (+ SSE for fetch progress) · 127.0.0.1 only · session-token cookie
+  │  HTTP/JSON (+ NDJSON streams for search and fetch) · 127.0.0.1 only · session-token cookie
   ▼
 Node server · Fastify
   │  auth + Host/Origin check → routes → repo registry → git runner → parsers → caches
@@ -168,7 +168,10 @@ git CLI → .git on disk        ~/.config/gittree (settings, recents)   ~/.cache
   LRU; numstat also on disk). Graph, branch and stats results are keyed by a *refs snapshot* — a hash of
   `for-each-ref` output + HEAD — and recomputed only when refs move.
 - **Refresh.** A Refresh button, plus a cheap check when the tab regains focus: if the refs snapshot changed, a
-  "History changed — reload" banner appears. No file watching (live refresh was deselected).
+  "History changed — reload" banner appears. No file watching (live refresh was deselected). Refresh reloads at
+  once when something moved (else it says "Up to date"); the banner's Reload keeps the URL, so selection, search
+  and view stay, and ✕ hides it until the snapshot changes again. Only ref-dependent queries reload (repository
+  summary, graph, message bodies); commits, diffs and trees are keyed by hash, searches by snapshot.
 - **Compact graph payload.** Parents as row indices, authors de-duplicated, numeric timestamps: ~10k commits is
   about 1.5 MB of JSON, a few hundred KB gzipped.
 
@@ -190,7 +193,7 @@ git CLI → .git on disk        ~/.config/gittree (settings, recents)   ~/.cache
 | Blame | `git blame --porcelain [-w] [-M -C] [--ignore-revs-file .git-blame-ignore-revs] <sha> -- <path>` |
 | Rebased-merge hint | `git cherry <default-branch> <branch>` |
 | Stats input | `git log --no-merges --numstat -M --format=… <ref>`, results cached per commit |
-| Fetch | `git fetch --all --prune --progress` · last fetch time = mtime of `FETCH_HEAD` |
+| Fetch | `git fetch --all --prune --progress` (`-c core.askPass=`, see §8) · what changed = `for-each-ref` before vs after · last fetch time = newest mtime of `FETCH_HEAD` (the worktree's, and the main worktree's: `rev-parse --git-path FETCH_HEAD --git-common-dir`) |
 
 Ahead/behind counts, "merged?", "contained in", children and merged-commit lists are computed in the browser's
 worker from the commit graph — no extra git calls.
@@ -202,15 +205,15 @@ a repo):
 |---|---|
 | `GET /api/repos` · `POST /api/repos {path}` | Recents + scanned repos · validate (`rev-parse --show-toplevel`) and add |
 | `GET /api/repos/:id/graph?order=date\|topo&limit&cursor` | Snapshot id, HEAD, default branch, refs, commits — one page (default 10,000 commits); `page.next` continues it |
-| `GET /api/repos/:id/snapshot` | Current refs snapshot (focus check) |
+| `GET /api/repos/:id/snapshot` | `{ snapshot }`: the current refs snapshot (focus check, Refresh) |
 | `GET /api/repos/:id/messages?order&limit` | Message bodies (after the subject) of the graph's first page, by hash, for search |
-| `GET /api/repos/:id` | HEAD, shallow, commit count, web link for commits (from `origin`'s URL, no API calls) |
+| `GET /api/repos/:id` | HEAD, shallow, commit count, web link for commits (from `origin`'s URL, no API calls), remote names, last fetch time |
 | `GET /api/repos/:id/commits/:sha?parent=1\|2…\|cc` | Full message, author and committer (with time zones), parents, changed files with status, +/−, renames, modes and sizes |
 | `GET /api/repos/:id/diff?sha&parent&path&ws` | Parsed hunks for one file (`path` must be in the commit's file list) |
 | `GET /api/repos/:id/search?kind=path\|content\|regex&value&flags&order&limit` | NDJSON: progress events with the commits matched so far, then `done` (or `error`); git stops when the client disconnects. 400 `bad_regex`, 409 `objects_missing` before streaming |
 | `GET /api/repos/:id/tree?at` · `file-history?path&at` · `blame?path&at&ws&moves` | File list (M3, for `path:` suggestions) · commits + rename points · line ranges → commit |
 | `GET /api/repos/:id/stats?ref&since&until` | The four stats datasets |
-| `POST /api/repos/:id/fetch` | SSE progress, then the result |
+| `POST /api/repos/:id/fetch` | NDJSON (like search): progress events (remote, phase, percent), then `done` (changed refs, last fetch time) or `error` (git's message, a hint, refs changed before the failure); git stops when the client disconnects. 409 `fetch_running` (one per repository) or `no_remotes` before streaming |
 | `GET` / `PUT /api/settings` | Scan roots, Jira, thresholds, excluded paths (M2: `GET` only, Jira only) |
 
 Graph payload:
@@ -413,6 +416,13 @@ Scope controls: branch (the default branch, or all refs), date range, excluded p
 - Fetch: `git fetch --all --prune --progress`, progress streamed, 60 s timeout, then the graph reloads. It never
   prompts — terminal prompts are off and SSH runs in batch mode (unless you configured your own SSH command) — so
   auth problems show as a clear message instead of a hang. `--prune` is what makes "upstream gone" accurate.
+  Details (M4): askpass helpers are dropped (`GIT_ASKPASS`/`SSH_ASKPASS` unset, empty `core.askPass`),
+  `GCM_INTERACTIVE=never` keeps Git Credential Manager from opening windows, and `GIT_SSH_COMMAND='ssh -o
+  BatchMode=yes'` applies unless `GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand` is set. The header shows
+  progress ("origin: Receiving objects 45%") with a **Stop** button (it disconnects; the server kills git's process
+  group), then the outcome: "nothing new", "3 changes" or "fetch failed", which opens a list of new, moved and
+  deleted refs (a click selects the new commit) or git's error lines with a hint for authentication problems. The
+  fetch keeps running while you switch views.
 
 ## 9. Tech stack
 
@@ -426,7 +436,7 @@ Scope controls: branch (the default branch, or all refs), date range, excluded p
 | Routing & state | TanStack Router (typed URL search params), TanStack Query, Zustand for hover/selection | The URL is the source of truth for views |
 | Lists | TanStack Virtual | Smooth 10k-row lists |
 | Off the main thread | Web Worker + Comlink | Layout, filtering, reachability |
-| UI | Tailwind CSS, Radix primitives, cmdk | Accessible menus and popovers; command palette |
+| UI | Tailwind CSS; gittree's own popovers, menus and Cmd+K palette | The original pick was Radix primitives and cmdk; the Branches picker and badge menu (M3) and the palette (M4, the user's pick) are hand-rolled instead: no extra dependencies, one keyboard model, and ranking that stays fast with 10k commits and files |
 | Diffs & code | Own renderer on TanStack Virtual + Shiki (JavaScript regex engine, in a worker) | Chosen at M2 over `@git-diff-view/react` (0.1.x, own CSS, Shiki 3 adapter, no clear virtualization) and `react-diff-view` (no virtualization): full-context diffs give exact highlighting and free context expansion |
 | Charts | Apache ECharts | Calendar heatmap, punch card, treemap and stacked area in one library, canvas-fast |
 | Tests | Vitest, Playwright | One runner for server and web; real-browser E2E |
@@ -490,7 +500,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M1 | Graph — **done** | Paged graph endpoint (newest 10k + "N older not shown" notice), lane-layout worker, virtualized list, ref badges, hover, selection, keyboard, URL state, branch focus (badge click), commit summary panel from graph data | L |
 | M2 | Details & diffs — **done** | Details panel (full message, author/committer, merged commits marked in the graph, contained-in, Jira links from the config file, link to the hosting service), file list per parent or conflict resolutions (`--cc`), diff viewer (split/unified, Shiki, word diff, folding, ignore whitespace, large-diff gate), diff keys | M |
 | M3 | Search & focus — **done** | Filter bar + syntax, path/content search, dim/hide, branch visibility, first-parent, topology only. Landed as three pull requests in sequence: (1) search bar, in-browser filters, dim/hide, suggestions, negation, Jira ticket list; (2) `path:` / `content:` / `regex:` on the server, `path:` suggestions; (3) Branches picker and badge menu, first-parent, topology only with +N, keys f / t / b | L |
-| M4 | Repos & fetch | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner | M |
+| M4 | Repos & fetch — **1 of 3 done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Lands as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh — **done**; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher, single instance, a repo picker when started outside a repository; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) | M |
 | M5 | Branches | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link | M |
 | M6 | File history & blame | File finder, history across renames, blame with age tint, blame-before-change | M |
 | M7 | Stats | Numstat cache, four stats views, click-through to history | L |

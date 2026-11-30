@@ -1,8 +1,8 @@
 ---
 name: toolchain-gotchas
-description: Silent failure modes in gittree's tooling (pnpm 12 release age and skill approvals, no pnpm link --global, Playwright skipping typecheck, TanStack's streamedQuery export, fixture .repos, browser-pane keys and previews)
+description: Silent failure modes in gittree's tooling (pnpm 12 release age and skill approvals, no pnpm link --global, Playwright skipping typecheck, TanStack's streamedQuery export, fixture .repos, rebuilding dist under a running server, browser-pane keys and previews)
 keywords: [gotchas, pnpm, approve, skills, link, global, symlink, install, typecheck, dom, playwright, tanstack, streamedQuery, vitest, fixtures, browser, preview, keyboard]
-updated: 2026-11-27
+updated: 2026-11-30
 ---
 
 ### Rule / Fact
@@ -19,6 +19,9 @@ updated: 2026-11-27
   `pnpm test:e2e <spec>` rebuilds first.
 - TanStack Query 5.108 exports `streamedQuery` only as `experimental_streamedQuery`.
 - `test/fixtures/.repos` (from `pnpm fixtures`) contains `*.test.ts` files; Vitest and tsconfig exclude it.
+- **`pnpm build` (and `pnpm test:e2e`) replace `dist/` under a gittree that is still running** (e.g. another
+  session's preview): it keeps its old server code but serves the new web app, which fails on API fields the old
+  server doesn't send. Restart such previews after a build.
 - **Browser pane:** the `computer` tool's `key bracketright` / `type ]` deliver no `[`/`]` keydown to the page, and
   focus events don't fire while the pane's window lacks focus (`document.hasFocus()` false). Check such keys and
   focus-driven UI with `javascript_tool` or in Playwright E2E. Previews (`.claude/launch.json`) read the fixture's own
