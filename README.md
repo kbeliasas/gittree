@@ -6,8 +6,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
 > **Status:** early development (v0.1.0). The History view (commit graph, search, graph views, commit details and
-> diffs) works, and so does Fetch. Settings, the Branches view, File history & blame and Stats come next; see the
-> [roadmap](#roadmap).
+> diffs) works, and so do Fetch, Settings and switching between repositories. The Cmd+K palette, the Branches
+> view, File history & blame and Stats come next; see the [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -138,6 +138,19 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   moved, a banner offers to reload the history, and **Refresh** checks and reloads at once. Your selection,
   search and view stay.
 
+### Repositories and settings
+
+- **One gittree for all your repositories.** Click the repository's name in the header for the repository menu:
+  the ones you opened recently and the ones found in your scan roots. Type to filter, or type a path (starting
+  with `/` or `~`) to open any repository; folders are suggested as you type, and Tab goes into one.
+- A folder that isn't a repository but holds some can become a **scan root** with one click, so all of its
+  repositories are listed. **Recent** keeps the last 20; ✕ takes one off the list (the repository stays where it
+  is).
+- **Settings** (in the left column, or from the home page) edits your scan roots and Jira settings, saved to
+  `config.json` (see [Configuration](#configuration)).
+- Running `gittree` again while it runs opens the repository in the running gittree, in a new tab, instead of
+  starting a second server. Outside a repository, `gittree` opens the home page with your repositories.
+
 ### Getting around
 
 - Fully usable from the keyboard; see [Keyboard shortcuts](#keyboard-shortcuts).
@@ -194,6 +207,7 @@ gittree                       # the repository you're in
 gittree ~/code/shop           # any folder inside a repository
 gittree ~/code/shop -p 4790   # on a fixed port
 gittree --no-open             # print the sign-in link instead of opening the browser
+gittree --new ~/code/api      # a separate gittree, even if one is running
 ```
 
 gittree finds the repository the path belongs to (a work tree or any folder in it, a linked worktree, a `.git`
@@ -208,13 +222,25 @@ Listening on http://127.0.0.1:52817. Open this one-time sign-in link:
 Press Ctrl+C to stop.
 ```
 
-Press **Ctrl+C** to stop it. Each run serves one repository on its own port; to look at two repositories at once,
-run gittree twice.
+Press **Ctrl+C** to stop it. While it runs, `gittree` in another terminal (or another folder) doesn't start a
+second server: the repository opens in the running one, in a new tab, and the command exits.
+
+```text
+gittree is running already, on port 52817: opened api (/Users/you/code/api).
+Open this one-time sign-in link (valid for 10 minutes):
+
+  http://127.0.0.1:52817/auth?token=…
+```
+
+Started in a folder that isn't in a repository, gittree opens its home page instead: the repositories you opened
+recently and the ones in your scan roots, and a field to open any repository by its path. If the folder holds
+repositories, the page offers to add it as a scan root.
 
 | Option | Description |
 |---|---|
 | `[path]` | The repository to open. Default: the current folder |
 | `-p`, `--port <n>` | Port to listen on. Default: a random free port |
+| `--new` | Start a separate gittree, even if one is running (it doesn't take repositories from later runs) |
 | `--no-open` | Don't open the browser; just print the sign-in link |
 | `--verbose` | Log every request |
 | `-v`, `--version` | Print the version |
@@ -225,16 +251,17 @@ run gittree twice.
 Your browser gets into gittree through the sign-in link, which works once: gittree swaps it for a cookie, and
 turns away other browsers, private windows and other web pages. Opening the link again in the same browser just
 continues. Each run has its own sign-in, so after a restart use the new link (gittree opens it for you unless you
-pass `--no-open`).
+pass `--no-open`). Running `gittree` again while it runs gives you a fresh link to the running server, valid for
+10 minutes.
 
 With a fixed `--port`, bookmarks keep working across restarts once you've signed in with the new link, and so
 does your split/unified choice, which browsers store per port.
 
 ### The History view
 
-The left column lists the views. **History** works today; the others show the milestone they arrive in. The
-header shows the repository, the checked-out branch and flags such as *shallow clone*; on the right, when the
-repository was last fetched, **Fetch** and **Refresh**.
+The left column lists the views. **History** and **Settings** work today; the others show the milestone they
+arrive in. The header shows the repository (click its name to switch), the checked-out branch and flags such as
+*shallow clone*; on the right, when the repository was last fetched, **Fetch** and **Refresh**.
 
 1. **Read the topology.** Hover commits to follow their branch lines, and hold Alt/⌥ to see a commit's
    ancestors. Switch between **Date** and **Topo** order in the toolbar.
@@ -253,11 +280,14 @@ repository was last fetched, **Fetch** and **Refresh**.
    **conflicts** to see only how conflicts were resolved.
 8. **Get the latest.** Press **Fetch**: the history reloads and a list shows what changed. If you commit or
    switch branches in a terminal meanwhile, a banner offers to reload when you come back to the tab.
+9. **Switch repositories.** Click the repository's name in the header, then a recent or scanned repository, or
+   type the path of another one.
 
 ### URL parameters
 
 Every view has a link like `http://127.0.0.1:<port>/r/<repo-id>/history?sel=a0bf62b&file=src/app.ts`, where
-`<repo-id>` is a short hash of the repository's path, so raw paths never appear in URLs.
+`<repo-id>` is a short hash of the repository's path, so a repository's path never appears in its URLs. Such a
+link works for the repositories gittree lists: recent ones and those in your scan roots.
 
 | Parameter | Meaning |
 |---|---|
@@ -304,6 +334,15 @@ Every view has a link like `http://127.0.0.1:<port>/r/<repo-id>/history?sel=a0bf
 | <kbd>Enter</kbd> | Take the chosen suggestion; without one, jump to the first match |
 | <kbd>Esc</kbd> | Close the suggestions; again to go back to the commit list |
 
+In the repository menu (click the repository's name in the header) and on the home page:
+
+| Key | Action |
+|---|---|
+| <kbd>↓</kbd> <kbd>↑</kbd> | Choose a repository, or a suggested folder while you type a path |
+| <kbd>Enter</kbd> | Open the chosen repository (without one: the first match, or the path as typed) |
+| <kbd>Tab</kbd> | While typing a path: go into the chosen (or first) suggested folder |
+| <kbd>Esc</kbd> | Close the menu |
+
 **With a diff open**
 
 | Key | Action |
@@ -335,16 +374,20 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click **Fetch** in the header | Fetch every remote; **Stop** ends it |
 | Click a branch or tag in the fetch result | Select the commit it points at now |
 | Click **Refresh**, or **Reload** in the "History changed" banner | Load branches, tags and HEAD again after work elsewhere |
+| Click the repository's name in the header | Switch to a recent or scanned repository, or open one by its path |
+| Click ✕ next to a recent repository | Take it off the Recent list |
 
 ## Configuration
 
-gittree reads its settings from `~/.config/gittree/config.json` (`$XDG_CONFIG_HOME/gittree/config.json` when
-`XDG_CONFIG_HOME` is set), never from inside your repositories. For now the file only holds the Jira settings and
-is edited by hand. gittree reads it again whenever the page loads, so reload the page after a change; no restart
-needed.
+Open **Settings** in the left column (or from the home page) to edit your scan roots and Jira settings. They're
+saved to `~/.config/gittree/config.json` (`$XDG_CONFIG_HOME/gittree/config.json` when `XDG_CONFIG_HOME` is set),
+never inside your repositories. gittree writes the file only when you save Settings or add a scan root, and keeps
+any other keys in it, so you can still edit it by hand: gittree reads it on every request, and Save won't
+overwrite changes made to the file after the Settings page loaded it.
 
 ```json
 {
+  "scanRoots": ["~/code", "/work"],
   "jira": {
     "baseUrl": "https://your-company.atlassian.net",
     "projectKeys": ["SHOP", "OPS"]
@@ -354,11 +397,13 @@ needed.
 
 | Key | Meaning |
 |---|---|
+| `scanRoots` | Folders whose repositories the repository menu and the home page list (up to 20): full paths, or starting with `~`. gittree looks 4 folders deep and skips hidden folders, dependencies (`node_modules`, `vendor`, `venv`) and build output (`build`, `dist`, `target`, …). None by default |
 | `jira.baseUrl` | Your Jira's http(s) address. Issue keys link to `<baseUrl>/browse/<KEY>` |
 | `jira.projectKeys` | Project keys to look for, as a list or one string (`"SHOP, OPS"`). Without them, gittree uses a generic pattern |
 
-Invalid values are skipped rather than fatal; see [Troubleshooting](#troubleshooting) for how to list what was
-skipped. A Settings view arrives with [M4](#roadmap).
+Invalid values in a hand-edited file are skipped rather than fatal, and Settings lists them. Next to
+`config.json`, gittree keeps `recents.json` (the last 20 repositories you opened) and, while it runs,
+`server.json` (its port, and a secret that lets a second `gittree` hand it a repository; readable only by you).
 
 ## Safety and security
 
@@ -379,6 +424,8 @@ gittree is designed to be safe to point at any repository on your machine.
   git ignores the setting and may still download them. In a bare partial clone, `.mailmap` may not be applied.
 - A test calls every endpoint on every fixture repository, partial clones included, and checks that no file in
   them changed: refs, index, working tree and object store stay byte-for-byte the same.
+- gittree's own files live in its settings folder (see [Configuration](#configuration)). Scanning the scan roots
+  and suggesting folders while you type a path read folder names only.
 - The one exception is the **Fetch** button: `git fetch --all --prune`, which updates remote-tracking branches,
   tags and `FETCH_HEAD`, and nothing else; your branches, index and working tree stay as they are. It never
   prompts: terminal prompts and askpass helpers are off, Git Credential Manager may not open windows, and SSH runs
@@ -392,6 +439,8 @@ gittree is designed to be safe to point at any repository on your machine.
 - The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, which defeats DNS rebinding. `Origin` and
   `Sec-Fetch-Site` are checked too, so other websites, including other servers on `localhost`, can't call the
   API. No CORS headers are ever sent.
+- A second `gittree` hands its repository to the running one with the secret from `server.json`, which only your
+  user can read; browsers can't use that way in. The link it gets back works once, for 10 minutes.
 - A strict Content Security Policy lets the page load code from, and talk to, the gittree server only. API
   responses are never cached.
 - API requests are capped at 1,000 per 10 seconds, far more than the web app sends, so a runaway client can't
@@ -408,10 +457,16 @@ reporting, rather than in a public issue.
 yourself.
 
 **"This sign-in link was already used".** Each link signs in one browser. Go back to that browser, where the
-link (or `http://127.0.0.1:<port>/`) still works, or restart gittree for a fresh link to use here.
+link (or `http://127.0.0.1:<port>/`) still works, or run `gittree` again for a fresh link to use here.
+
+**"This sign-in link expired".** Links from a second `gittree` work for 10 minutes. Run `gittree` again.
 
 **"This tab isn’t signed in to gittree".** gittree was restarted (each run has its own sign-in), or this is a
-different browser. Open the link from the latest run.
+different browser. Run `gittree` again: it prints a fresh link to the running gittree.
+
+**`gittree (another build) is running on port …; starting a new one`.** You rebuilt gittree while an older one
+was running: the new one doesn't hand repositories to the old one. Stop the old one (Ctrl+C in its terminal) once
+you're done with its tabs.
 
 **`port 4790 is already in use`.** Pick another `--port`, or leave it out for a random free one.
 
@@ -423,12 +478,23 @@ ran `pnpm start -- …`: pnpm passes the `--` on to gittree, which treats everyt
 
 **`git … is too old; gittree needs 2.30.0 or newer`.** Update git.
 
-**`not a git repository: …`.** Point gittree at a folder inside a repository. `… is inside a git directory`
-means a path inside `.git` (other than `.git` itself); use the work tree instead.
+**"… isn’t a git repository: showing your repositories".** gittree was started in (or pointed at) a folder
+outside any repository, so it shows the home page. Pick a repository there, type the path of one, or, if the
+folder holds repositories, add it as a scan root.
 
-**Jira keys aren't links.** Set `jira.baseUrl` in the [config file](#configuration) and reload the page. To see
-what gittree made of the file, open `http://127.0.0.1:<port>/api/settings` in the signed-in browser: its `problems` list shows
-anything that was skipped.
+**A repository is missing from the repository menu.** It isn't recent and isn't in a scan root, or it's deeper
+than 4 folders below one, or inside a skipped folder (hidden, `node_modules`, `build`, …). Type its path, or add
+its parent folder in Settings. After cloning a new repository into a scan root, click **Rescan**.
+
+**macOS asks whether your terminal may access Documents, Desktop or Downloads.** gittree read a folder there: a
+scan root, or a path you typed. Allow it to see the repositories there. gittree never searches your home folder or
+a disk's root unless you add one as a scan root.
+
+**Settings won't save: "… changed since the settings were loaded".** `config.json` was edited (by hand, or by
+another gittree) after the page loaded it. Click **Reload settings**, then make your change again.
+
+**Jira keys aren't links.** Set the Jira base URL in **Settings**. If you edit `config.json` by hand, Settings
+lists anything in it that gittree couldn't use.
 
 **A diff says the repository is a partial clone and the files "aren't stored locally".** gittree doesn't download
 missing objects, and a commit's file list then has no line counts either. To get the contents, run the git command
@@ -458,7 +524,7 @@ pnpm dev test/fixtures/.repos/merges   # API server + Vite with hot reload, on a
 
 `pnpm dev [path] [--no-open]` runs the API server under `node --watch` next to Vite with hot reload (Vite proxies
 `/api` and `/auth` to it, and prefers port 5173). It opens the browser with a sign-in link that keeps working
-when the server restarts.
+when the server restarts. The dev server never takes repositories from a later `gittree`.
 
 | Command | What it does |
 |---|---|
@@ -509,8 +575,10 @@ Test runs build their own copy in a temporary folder; `KEEP_FIXTURES=1 pnpm test
 ```text
 src/
   shared/      zod schemas and API types used by both sides
-  server/      CLI, Fastify app, security guard, git runner and parsers, routes
-  web/         React app: graph layout worker, History view, search, commit details, diff viewer, fetch
+  server/      CLI (and its hand-off to a running gittree), Fastify app, security guard, git runner and
+               parsers, repository registry (recents, scan roots), settings, routes
+  web/         React app: graph layout worker, History view, search, commit details, diff viewer, fetch,
+               repository menu and home page, Settings
 test/
   fixtures/    builder for the fixture repositories
   graph/       lane-layout snapshots, one per fixture and graph order
@@ -533,7 +601,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M1 Graph | Commit graph and lane layout, hover and branch focus, keyboard navigation, URL state |
 | ✅ | M2 Details & diffs | Commit details, file lists, diff viewer, conflict resolutions, Jira and hosting links |
 | ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
-| 🚧 | M4 Repos & fetch | ✅ Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh. Next: Settings view, recent repositories and scan roots, a single shared instance; then the Cmd+K palette |
+| 🚧 | M4 Repos & fetch | ✅ Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh. ✅ Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree. Next: the Cmd+K palette |
 | | M5 Branches | Stale, merged and upstream-gone branches with ahead/behind counts and copyable cleanup commands |
 | | M6 File history & blame | File finder, history across renames, blame tinted by age |
 | | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |

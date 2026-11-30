@@ -1,8 +1,8 @@
 ---
 name: milestone-picks
-description: What the user picked, added and declined at the start of each milestone (M2, M3 incl. its three-PR split, M4 incl. its three-PR split), beyond PLAN's original list
-keywords: [m2, m3, m4, picks, extras, declined, search, glob, first-parent, branches, picker, topology, keys, badge-menu, pr-split, fetch, settings, palette, recents, scan-roots]
-source: user's answers at the start of M2 (2026-11-27), M3 (2026-11-27), M3 part 3 (2026-11-30) and M4 (2026-11-30)
+description: What the user picked, added and declined at the start of each milestone (M2, M3 incl. its three-PR split, M4 incl. its three-PR split and part 2's switcher), beyond PLAN's original list
+keywords: [m2, m3, m4, picks, extras, declined, search, glob, first-parent, branches, picker, topology, keys, badge-menu, pr-split, fetch, settings, palette, recents, scan-roots, switcher, home-page, suggestions]
+source: user's answers at the start of M2 (2026-11-27), M3 (2026-11-27), M3 part 3 (2026-11-30), M4 (2026-11-30) and M4 part 2 (2026-11-30)
 updated: 2026-11-30
 ---
 
@@ -24,6 +24,9 @@ updated: 2026-11-30
   hand-rolled (no cmdk/Radix), like the Branches picker. Extras taken: palette actions (Fetch, Reload, order,
   First-parent, Topology, Branches, Settings), a fetch summary (changed refs, click selects), a repo picker when
   `gittree` runs outside a repository, a Stop button for a running fetch.
+- **M4 part 2:** switcher = header menu on the repo name + the same list as the home page (`/`); rows show name,
+  path, last opened (no git calls, no branch/last-commit info). Extras taken: remove from Recent (✕), path
+  suggestions while typing a path, a folder that isn't a repo but holds some → "Add as a scan root".
 
 ### Why
 The user chooses scope and extras at each milestone start; these answers are the source for what PLAN.md says

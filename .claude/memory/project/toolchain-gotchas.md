@@ -25,7 +25,7 @@ updated: 2026-11-30
 - **Browser pane:** the `computer` tool's `key bracketright` / `type ]` deliver no `[`/`]` keydown to the page, and
   focus events don't fire while the pane's window lacks focus (`document.hasFocus()` false). Check such keys and
   focus-driven UI with `javascript_tool` or in Playwright E2E. Previews (`.claude/launch.json`) read the fixture's own
-  gittree config, not `~/.config/gittree`.
+  gittree config, not `~/.config/gittree`, and pass `--new` (see [[repos-and-instance]]).
 
 ### Why
 Each symptom points somewhere else (odd versions, a red typecheck after green E2E, UI that "doesn't react"), so they
