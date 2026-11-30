@@ -3,7 +3,8 @@ import { realpath, stat } from 'node:fs/promises';
 import { MAX_SCAN_ROOTS, type SettingsResponse, type SettingsUpdate } from '../../shared/api.ts';
 import { HttpError } from '../errors.ts';
 import { writeFileAtomic } from '../fs/atomic.ts';
-import { expandHome, isFullPath, tildify, trimSlashes } from '../fs/paths.ts';
+import { trimSlashes } from '../../shared/paths.ts';
+import { expandHome, isFullPath, tildify } from '../fs/paths.ts';
 import { isObject, parseHttpUrl, PROJECT_KEY, readConfigFile, readSettings, type ConfigFile } from './settings.ts';
 
 /** A form field's problem, keyed like the field ("jira.baseUrl", "scanRoots.2"). */

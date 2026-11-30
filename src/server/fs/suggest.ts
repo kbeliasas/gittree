@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { DirSuggestion } from '../../shared/api.ts';
+import { trimSlashes } from '../../shared/paths.ts';
 import { expandHome, isFullPath } from './paths.ts';
 
 /** Suggestions shown at once. */
@@ -34,7 +35,7 @@ export async function suggestFolders(input: string, home: string): Promise<DirSu
 
   // Looking inside ~/Documents, ~/Desktop or a removable disk makes macOS ask for permission: not
   // while you are only typing ~/ or /Volumes/ (repositories rarely sit right there anyway).
-  const look = !LOOK_NOT_INSIDE.has(parent.replace(/\/+$/, '')) && parent !== `${home}/` && parent !== home;
+  const look = !LOOK_NOT_INSIDE.has(trimSlashes(parent)) && trimSlashes(parent) !== home;
   const suggestions: DirSuggestion[] = [];
   for (const name of names) {
     if (suggestions.length >= MAX_SUGGESTIONS) break;
@@ -46,7 +47,7 @@ export async function suggestFolders(input: string, home: string): Promise<DirSu
 }
 
 /** Folders whose subfolders aren't looked into while suggesting: the disk's root and the mounted disks. */
-const LOOK_NOT_INSIDE: ReadonlySet<string> = new Set(['', '/Volumes', '/mnt', '/media']);
+const LOOK_NOT_INSIDE: ReadonlySet<string> = new Set(['/', '/Volumes', '/mnt', '/media']);
 
 /** true: has `.git` (or is a bare repository); false: an ordinary folder; null: not a folder. */
 async function looksLikeRepository(dir: string): Promise<boolean | null> {

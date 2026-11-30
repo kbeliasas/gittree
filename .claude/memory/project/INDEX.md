@@ -9,3 +9,4 @@
 - [server-search-git](server-search-git.md) — path:/content:/regex: via diff-tree --stdin: echoed ids, -c merge headers, :(glob) needs literal off, -S/-G -i, bad regex, partial 409. tags: search, diff-tree, pickaxe, glob, pathspec
 - [fetch-git](fetch-git.md) — git fetch under gittree: FETCH_HEAD per worktree/always rewritten, stdout vs stderr, --all w/o remotes, hanging-SSH tests. tags: fetch, FETCH_HEAD, test
 - [repos-and-instance](repos-and-instance.md) — config.json/recents.json/server.json, single-instance hand-off, --new for E2E/previews, scratch folders, folders inside a repo. tags: single-instance, recents, settings, e2e
+- [code-scanning](code-scanning.md) — CodeQL default setup on PRs; typed-path path-injection alerts dismissed as won't fix (user's call); no /x+$/ regexes on request input. tags: codeql, security, redos, alerts

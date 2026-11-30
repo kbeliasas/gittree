@@ -4,7 +4,8 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { MAX_SCAN_ROOTS, type JiraSettings, type SettingsResponse } from '../../shared/api.ts';
-import { isFullPath, trimSlashes } from '../fs/paths.ts';
+import { trimSlashes } from '../../shared/paths.ts';
+import { isFullPath } from '../fs/paths.ts';
 
 /**
  * gittree's settings folder (PLAN §8): `$XDG_CONFIG_HOME/gittree`, else
@@ -145,7 +146,7 @@ export function parseHttpUrl(text: string): string | null {
     return null;
   }
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username !== '' || url.password !== '') return null;
-  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+  return trimSlashes(`${url.origin}${url.pathname}`);
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {

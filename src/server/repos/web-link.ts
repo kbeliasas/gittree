@@ -1,4 +1,5 @@
 import type { WebLink } from '../../shared/api.ts';
+import { trimSlashes } from '../../shared/paths.ts';
 
 /**
  * Where the repository's commits can be viewed on the web, from the URL of
@@ -86,10 +87,7 @@ function parseRemote(remoteUrl: string): Location | null {
 
 function location(scheme: Location['scheme'], host: string, rawPath: string): Location | null {
   if (!/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(host)) return null; // only plain host names make it into a link
-  const path = rawPath
-    .replace(/^\/+/, '')
-    .replace(/\/+$/, '')
-    .replace(/\.git$/, '');
+  const path = trimSlashes(rawPath.replace(/^\/+/, '')).replace(/\.git$/, '');
   if (path === '' || path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')) return null;
   return { scheme, host, path };
 }

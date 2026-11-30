@@ -19,12 +19,6 @@ export function isFullPath(path: string): boolean {
   return isAbsolute(path) || path === '~' || path.startsWith('~/');
 }
 
-/** Drops trailing slashes, except the one that is the whole path ("/"). */
-export function trimSlashes(path: string): string {
-  const trimmed = path.replace(/\/+$/, '');
-  return trimmed === '' && path.startsWith('/') ? '/' : trimmed;
-}
-
 /** The root of a disk ("/"), where nothing is searched without being asked. */
 export function isFilesystemRoot(path: string): boolean {
   return dirname(path) === path;

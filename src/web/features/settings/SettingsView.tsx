@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { SCAN_DEPTH, SettingsResponse, type ScanRootStatus } from '../../../shared/api.ts';
+import { trimSlashes } from '../../../shared/paths.ts';
 import { InlineError } from '../../components/Screens.tsx';
 import { ApiError, sendJson } from '../../lib/api.ts';
 import { cx } from '../../lib/cx.ts';
@@ -318,7 +319,7 @@ function AddRoot({ home, roots, onAdd }: { home: string; roots: readonly string[
   useEffect(() => setActive(null), [text]);
 
   const add = () => {
-    const root = text.trim().replace(/(.)\/+$/, '$1');
+    const root = trimSlashes(text.trim());
     if (root === '') return;
     if (!looksLikePath(root)) {
       setError('Use a full path, such as ~/code or /work.');
