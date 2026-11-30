@@ -3,6 +3,7 @@ import { getRouteApi, Link, Outlet } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
 import { healthQuery, repoInfoQuery } from '../../lib/queries.ts';
+import { PaletteButton } from '../palette/PaletteButton.tsx';
 import { markOpened } from '../repos/repos.ts';
 import { RepoSwitcher } from '../repos/RepoSwitcher.tsx';
 import { useFetchState } from './fetch.ts';
@@ -48,6 +49,7 @@ export function RepoLayout() {
         </span>
         {flags && <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{flags}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-3">
+          <PaletteButton />
           <FetchControl repo={repo} />
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
             v{health.version} · git {health.git.version}
