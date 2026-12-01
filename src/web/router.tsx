@@ -2,6 +2,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router';
 
 import { Centered, ErrorScreen } from './components/Screens.tsx';
+import { BranchesView } from './features/branches/BranchesView.tsx';
+import { validateBranchesSearch } from './features/branches/search.ts';
 import { HistoryView } from './features/history/HistoryView.tsx';
 import { RepoLayout } from './features/repo/RepoLayout.tsx';
 import { CommandPalette } from './features/palette/CommandPalette.tsx';
@@ -67,6 +69,13 @@ const historyRoute = createRoute({
   component: HistoryView,
 });
 
+const branchesRoute = createRoute({
+  getParentRoute: () => repoRoute,
+  path: 'branches',
+  validateSearch: validateBranchesSearch,
+  component: BranchesView,
+});
+
 const repoSettingsRoute = createRoute({
   getParentRoute: () => repoRoute,
   path: 'settings',
@@ -76,7 +85,7 @@ const repoSettingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   settingsRoute,
-  repoRoute.addChildren([repoIndexRoute, historyRoute, repoSettingsRoute]),
+  repoRoute.addChildren([repoIndexRoute, historyRoute, branchesRoute, repoSettingsRoute]),
 ]);
 
 export const router = createRouter({

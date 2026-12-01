@@ -3,7 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { MAX_SCAN_ROOTS, type JiraSettings, type SettingsResponse } from '../../shared/api.ts';
+import {
+  DEFAULT_STALENESS,
+  MAX_SCAN_ROOTS,
+  MAX_STALENESS_DAYS,
+  type JiraSettings,
+  type SettingsResponse,
+  type StalenessSettings,
+} from '../../shared/api.ts';
 import { trimSlashes } from '../../shared/paths.ts';
 import { isFullPath } from '../fs/paths.ts';
 
@@ -64,6 +71,7 @@ export async function readSettings(configDir: string): Promise<SettingsResponse>
     revision: file.revision,
     jira: { baseUrl: null, projectKeys: [] },
     scanRoots: [],
+    staleness: { ...DEFAULT_STALENESS },
     problems,
   };
   if (file.text === null) return settings;
@@ -81,7 +89,35 @@ export async function readSettings(configDir: string): Promise<SettingsResponse>
   }
   if (config.jira !== undefined) settings.jira = readJira(config.jira, problems);
   if (config.scanRoots !== undefined) settings.scanRoots = readScanRoots(config.scanRoots, problems);
+  if (config.staleness !== undefined) settings.staleness = readStaleness(config.staleness, problems);
   return settings;
+}
+
+const STALENESS_FIELDS = ['agingAfterDays', 'staleAfterDays'] as const;
+
+/** A whole number of days from 1 to MAX_STALENESS_DAYS, or null. */
+export function parseDays(value: unknown): number | null {
+  const days = typeof value === 'string' && /^\s*\d+\s*$/.test(value) ? Number(value) : value;
+  return typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= MAX_STALENESS_DAYS ? days : null;
+}
+
+function readStaleness(value: unknown, problems: string[]): StalenessSettings {
+  const staleness = { ...DEFAULT_STALENESS };
+  if (!isObject(value)) {
+    problems.push('"staleness" should be an object with "agingAfterDays" and "staleAfterDays".');
+    return staleness;
+  }
+  for (const field of STALENESS_FIELDS) {
+    if (value[field] === undefined) continue;
+    const days = parseDays(value[field]);
+    if (days === null) problems.push(`"staleness.${field}" should be a whole number of days from 1 to ${MAX_STALENESS_DAYS}.`);
+    else staleness[field] = days;
+  }
+  if (staleness.agingAfterDays >= staleness.staleAfterDays) {
+    problems.push('"staleness.agingAfterDays" should be less than "staleness.staleAfterDays"; the defaults are used.');
+    return { ...DEFAULT_STALENESS };
+  }
+  return staleness;
 }
 
 function readScanRoots(value: unknown, problems: string[]): string[] {

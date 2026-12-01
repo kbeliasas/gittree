@@ -53,3 +53,15 @@ export function InlineError({ error }: { error: unknown }) {
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+/** A message in place of a view's content: loading, empty or failed. */
+export function ViewMessage({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="grid flex-1 place-items-center p-6">
+      <div className="max-w-md text-center">
+        <h2 className="font-semibold">{title}</h2>
+        {children && <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{children}</p>}
+      </div>
+    </div>
+  );
+}

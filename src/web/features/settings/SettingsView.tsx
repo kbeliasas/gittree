@@ -43,8 +43,8 @@ export function RepoSettingsView() {
 }
 
 /**
- * PLAN §8 Settings: scan roots and Jira, saved to config.json (other keys in the file stay as they
- * are). Staleness thresholds arrive with the Branches view (M5), excluded paths with Stats (M7).
+ * PLAN §8 Settings: scan roots, Jira and the Branches view's staleness thresholds, saved to
+ * config.json (other keys in the file stay as they are). Excluded paths arrive with Stats (M7).
  */
 export function SettingsView() {
   const settings = useQuery(settingsQuery());
@@ -67,10 +67,19 @@ interface Draft {
   baseUrl: string;
   projectKeys: string;
   scanRoots: string[];
+  /** Days, as typed. */
+  agingAfterDays: string;
+  staleAfterDays: string;
 }
 
 function draftOf(settings: SettingsResponse): Draft {
-  return { baseUrl: settings.jira.baseUrl ?? '', projectKeys: settings.jira.projectKeys.join(', '), scanRoots: settings.scanRoots };
+  return {
+    baseUrl: settings.jira.baseUrl ?? '',
+    projectKeys: settings.jira.projectKeys.join(', '),
+    scanRoots: settings.scanRoots,
+    agingAfterDays: String(settings.staleness.agingAfterDays),
+    staleAfterDays: String(settings.staleness.staleAfterDays),
+  };
 }
 
 interface SettingsFormProps {
@@ -90,6 +99,8 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
   const [saving, setSaving] = useState(false);
   const baseUrlId = useId();
   const keysId = useId();
+  const agingId = useId();
+  const staleId = useId();
 
   const initial = draftOf(settings);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -106,6 +117,7 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
           revision: settings.revision,
           jira: { baseUrl: draft.baseUrl.trim() || null, projectKeys: draft.projectKeys.split(/[\s,]+/).filter(Boolean) },
           scanRoots: draft.scanRoots,
+          staleness: { agingAfterDays: draft.agingAfterDays, staleAfterDays: draft.staleAfterDays },
         },
       });
       onSaved(next.revision);
@@ -219,6 +231,24 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
         </Field>
       </section>
 
+      <section aria-labelledby={`${baseUrlId}-branches`} className="flex flex-col gap-3">
+        <h2 id={`${baseUrlId}-branches`} className="font-semibold">
+          Branches
+        </h2>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          The Branches view rates each branch by its last commit: active, then aging, then stale. Stale branches are the ones to look at
+          when tidying up.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id={agingId} label="Aging after" error={fields['staleness.agingAfterDays']} hint="Days without commits before a branch is aging.">
+            <DaysInput id={agingId} value={draft.agingAfterDays} onChange={(agingAfterDays) => change({ agingAfterDays })} />
+          </Field>
+          <Field id={staleId} label="Stale after" error={fields['staleness.staleAfterDays']} hint="Days without commits before a branch is stale.">
+            <DaysInput id={staleId} value={draft.staleAfterDays} onChange={(staleAfterDays) => change({ staleAfterDays })} />
+          </Field>
+        </div>
+      </section>
+
       <div className="flex flex-wrap items-center gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
         <button type="submit" className={cx(BUTTON, 'font-medium')} disabled={!dirty || saving}>
           {saving ? 'Saving…' : 'Save'}
@@ -264,6 +294,23 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
       {children}
       <FieldError message={error} />
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>
+    </div>
+  );
+}
+
+function DaysInput({ id, value, onChange }: { id: string; value: string; onChange(value: string): void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        spellCheck={false}
+        className={cx(INPUT, 'w-20 text-right tabular-nums')}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <span className="text-zinc-500 dark:text-zinc-400">days</span>
     </div>
   );
 }

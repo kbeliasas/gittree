@@ -3,7 +3,8 @@ import { getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ChangedFile, CompareWith, GraphOrder, GraphRef } from '../../../shared/api.ts';
-import { errorMessage } from '../../components/Screens.tsx';
+import { Segmented, Toggle } from '../../components/Controls.tsx';
+import { errorMessage, ViewMessage } from '../../components/Screens.tsx';
 import { firstParent, parentCount } from '../../graph/dag.ts';
 import { childrenByLine, findRow, type GraphModel } from '../../graph/model.ts';
 import { ancestors, focusBranch, mergedCommits, type BranchFocus } from '../../graph/reach.ts';
@@ -42,14 +43,14 @@ export function HistoryView() {
   }, [repoId, shownSnapshot]);
 
   if (!data) {
-    return error ? <Message title="Couldn’t load the history">{errorMessage(error)}</Message> : <Message title="Loading history…" />;
+    return error ? <ViewMessage title="Couldn’t load the history">{errorMessage(error)}</ViewMessage> : <ViewMessage title="Loading history…" />;
   }
   if (data.model.count === 0) {
     const branch = data.model.payload.head.branch;
     return (
-      <Message title="No commits yet">
+      <ViewMessage title="No commits yet">
         {branch ? `HEAD is on ${branch}, which has no commits.` : 'This repository has no commits.'}
-      </Message>
+      </ViewMessage>
     );
   }
   return <History repoId={repoId} graph={data} search={search} switching={switching} />;
@@ -311,9 +312,9 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
         />
         {view.dag.count === 0 && !shown.switching ? (
           hide && match?.count === 0 ? (
-            <Message title="No commits match">Change the search, or show all commits with Matches: Dim.</Message>
+            <ViewMessage title="No commits match">Change the search, or show all commits with Matches: Dim.</ViewMessage>
           ) : (
-            <Message title="Nothing to show">These branches and views leave no commits. Pick other branches, or turn First-parent or Topology only off.</Message>
+            <ViewMessage title="Nothing to show">These branches and views leave no commits. Pick other branches, or turn First-parent or Topology only off.</ViewMessage>
           )
         ) : (
           <CommitList
@@ -704,54 +705,6 @@ function Toolbar(props: ToolbarProps) {
   );
 }
 
-function Toggle(props: { on: boolean; onChange(on: boolean): void; title: string; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={props.on}
-      title={props.title}
-      className={cx(
-        'shrink-0 rounded border px-2 py-0.5',
-        props.on
-          ? 'border-zinc-800 bg-zinc-800 text-white dark:border-zinc-200 dark:bg-zinc-200 dark:text-zinc-900'
-          : 'border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800',
-      )}
-      onClick={() => props.onChange(!props.on)}
-    >
-      {props.children}
-    </button>
-  );
-}
-
-function Segmented<T extends string>(props: {
-  label: string;
-  value: T;
-  options: ReadonlyArray<{ value: T; label: string; title: string }>;
-  onChange(value: T): void;
-}) {
-  return (
-    <div role="group" aria-label={props.label} className="flex overflow-hidden rounded border border-zinc-300 dark:border-zinc-700">
-      {props.options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={props.value === option.value}
-          title={option.title}
-          className={cx(
-            'px-2 py-0.5',
-            props.value === option.value
-              ? 'bg-zinc-800 text-white dark:bg-zinc-200 dark:text-zinc-900'
-              : 'hover:bg-zinc-100 dark:hover:bg-zinc-800',
-          )}
-          onClick={() => props.onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** "12 matches", with buttons for n / N; or why the query can't be used. */
 const KIND_LABEL = { path: 'paths', content: 'contents', regex: 'changed lines' } as const;
 
@@ -824,16 +777,5 @@ function CommitButton({ model, row, onSelect }: { model: GraphModel; row: number
     >
       {shortSha(model.commits[row]!.sha)}
     </button>
-  );
-}
-
-function Message({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <div className="grid flex-1 place-items-center p-6">
-      <div className="max-w-md text-center">
-        <h2 className="font-semibold">{title}</h2>
-        {children && <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{children}</p>}
-      </div>
-    </div>
   );
 }

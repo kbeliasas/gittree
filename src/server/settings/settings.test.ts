@@ -33,8 +33,24 @@ describe('readSettings', () => {
       revision: 'none',
       jira: { baseUrl: null, projectKeys: [] },
       scanRoots: [],
+      staleness: { agingAfterDays: 30, staleAfterDays: 90 },
       problems: [],
     });
+  });
+
+  it('reads staleness thresholds, keeping the defaults for what is invalid', async () => {
+    expect((await readSettings(folder(JSON.stringify({ staleness: { agingAfterDays: 14 } })))).staleness).toEqual({ agingAfterDays: 14, staleAfterDays: 90 });
+    expect((await readSettings(folder(JSON.stringify({ staleness: { agingAfterDays: '7', staleAfterDays: 30 } })))).staleness).toEqual({
+      agingAfterDays: 7,
+      staleAfterDays: 30,
+    });
+    const invalid = await readSettings(folder(JSON.stringify({ staleness: { agingAfterDays: -1, staleAfterDays: 'old' } })));
+    expect(invalid.staleness).toEqual({ agingAfterDays: 30, staleAfterDays: 90 });
+    expect(invalid.problems).toEqual([expect.stringContaining('"staleness.agingAfterDays"'), expect.stringContaining('"staleness.staleAfterDays"')]);
+    const reversed = await readSettings(folder(JSON.stringify({ staleness: { agingAfterDays: 100 } })));
+    expect(reversed.staleness).toEqual({ agingAfterDays: 30, staleAfterDays: 90 });
+    expect(reversed.problems).toEqual([expect.stringContaining('less than')]);
+    expect((await readSettings(folder(JSON.stringify({ staleness: 90 })))).problems).toEqual([expect.stringContaining('"staleness" should be an object')]);
   });
 
   it('names each version of the file with a revision', async () => {

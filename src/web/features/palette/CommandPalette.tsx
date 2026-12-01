@@ -96,7 +96,7 @@ function PaletteDialog() {
       idle: true,
       run,
     });
-    if (!repoId) return [action('settings', 'Settings', 'Scan roots and Jira', () => void navigate({ to: '/settings' }))];
+    if (!repoId) return [action('settings', 'Settings', 'Scan roots, Jira and branch staleness', () => void navigate({ to: '/settings' }))];
     const list: Candidate[] = [];
     if (info.data && info.data.remotes.length > 0) {
       list.push(
@@ -138,7 +138,10 @@ function PaletteDialog() {
         },
         'b',
       ),
-      action('settings', 'Settings', 'Scan roots and Jira', () => void navigate({ to: '/r/$repoId/settings', params: { repoId } })),
+      action('branches-view', 'Branches view', 'Stale, merged and gone branches, and the commands that delete them', () =>
+        void navigate({ to: '/r/$repoId/branches', params: { repoId } }),
+      ),
+      action('settings', 'Settings', 'Scan roots, Jira and branch staleness', () => void navigate({ to: '/r/$repoId/settings', params: { repoId } })),
     );
     return list;
     // toHistory and select only read what the dependencies cover.
