@@ -6,8 +6,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
 > **Status:** early development (v0.1.0). The History view (commit graph, search, graph views, commit details and
-> diffs) works, and so do Fetch, Settings, switching between repositories and the Cmd+K palette. The Branches
-> view, File history & blame and Stats come next; see the [roadmap](#roadmap).
+> diffs) works, and so do the Branches view, Fetch, Settings, switching between repositories and the Cmd+K
+> palette. File history & blame and Stats come next; see the [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -118,6 +118,24 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - Binary files show their sizes; mode changes, symlinks and submodules are labeled; diffs with more than 2,000
   changed lines wait for a click on **Load diff**.
 
+### Branches
+
+- **Which branches can go?** The Branches view lists every branch once: a local branch together with the remote
+  branch it tracks, and each remote branch no local branch tracks. For each one: its last commit and who made it,
+  how many commits it is ahead of and behind the default branch, whether it is merged (and by which merge), its
+  upstream (in sync, ↑ not pushed, ↓ not pulled, or gone) and when it forked.
+- Each branch is **active**, **aging** (no commits for 30 days) or **stale** (for 90 days); the thresholds are
+  yours to change in Settings. **Merged** means every commit of the branch is in the default branch, pulled or
+  only fetched; **gone** means the branch it tracked was deleted on the remote (a fetch with `--prune` notices, and
+  gittree's Fetch prunes).
+- Filter by **Local** or **Remote**, by **Stale**, **Merged** or **Gone**, and by part of a name or author; sort by
+  any column.
+- Select a branch for the commands that delete it, locally and on its remote, to copy into a terminal: `git branch
+  -d` for a merged branch, `git branch -D` behind a **Copy (force)** that says how many commits it drops. gittree
+  never runs them, and names that a shell would read as more than a name are quoted.
+- Click a branch's name to focus it in History.
+- Counted in the browser from the loaded history: no extra git commands.
+
 ### Jira links
 
 - Issue keys in commit messages and branch names (`feature/SHOP-123-login`) are picked up, and become links once
@@ -146,8 +164,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - A folder that isn't a repository but holds some can become a **scan root** with one click, so all of its
   repositories are listed. **Recent** keeps the last 20; ✕ takes one off the list (the repository stays where it
   is).
-- **Settings** (in the left column, or from the home page) edits your scan roots and Jira settings, saved to
-  `config.json` (see [Configuration](#configuration)).
+- **Settings** (in the left column, or from the home page) edits your scan roots, Jira settings and when branches
+  count as aging or stale, saved to `config.json` (see [Configuration](#configuration)).
 - Running `gittree` again while it runs opens the repository in the running gittree, in a new tab, instead of
   starting a second server. Outside a repository, `gittree` opens the home page with your repositories.
 
@@ -155,7 +173,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 
 - **⌘K** (Ctrl+K on Linux and Windows), or **Go to…** in the header, opens the palette. Type to go to a
   repository, a branch or tag, a commit (by hash or by words of its subject) or a file, or to run an action:
-  Fetch, Reload, Date/Topo order, First-parent, Topology only, Branches and Settings. A branch or tag selects
+  Fetch, Reload, Date/Topo order, First-parent, Topology only, Branches… (the graph's branch picker), the
+  Branches view and Settings. A branch or tag selects
   the commit it points at; Shift+Enter focuses the branch instead. A file searches the history with `path:` (a
   view of its own arrives with File history & blame). With nothing typed, the palette lists what you picked
   recently in this repository.
@@ -265,8 +284,8 @@ does your split/unified choice, which browsers store per port.
 
 ### The History view
 
-The left column lists the views. **History** and **Settings** work today; the others show the milestone they
-arrive in. The header shows the repository (click its name to switch), the checked-out branch and flags such as
+The left column lists the views. **History**, **Branches** and **Settings** work today; the others show the
+milestone they arrive in. The header shows the repository (click its name to switch), the checked-out branch and flags such as
 *shallow clone*; on the right, **Go to…** (the palette, ⌘K), when the repository was last fetched, **Fetch** and
 **Refresh**.
 
@@ -292,6 +311,14 @@ arrive in. The header shows the repository (click its name to switch), the check
 10. **Jump anywhere.** Press ⌘K and type a few letters of a branch, tag, commit, file or repository, or of an
     action such as First-parent.
 
+### The Branches view
+
+**Branches** in the left column lists every branch with its status, newest first. Turn on **Stale**, **Merged** or
+**Gone** to see only those (branches with any of them), or type part of a name or an author to narrow the list.
+Select a branch, by clicking its row or with ↑/↓, for its details and the commands that delete it: **Copy
+commands** (or **Copy (force)**, for a branch with commits the default branch doesn't have) puts them on the
+clipboard. Click a branch's name, or press Enter, to focus it in History.
+
 ### URL parameters
 
 Every view has a link like `http://127.0.0.1:<port>/r/<repo-id>/history?sel=a0bf62b&file=src/app.ts`, where
@@ -313,6 +340,17 @@ link works for the repositories gittree lists: recent ones and those in your sca
 | `tags=hide` | Hide tags |
 | `fp=1` | First-parent |
 | `topology=1` | Topology only |
+
+The Branches view (`/r/<repo-id>/branches`) has its own:
+
+| Parameter | Meaning |
+|---|---|
+| `sel` | Selected branch, such as `feature/login`, or `origin/x` for a remote branch no local branch tracks |
+| `show` | `local` or `remote`: branches with a local, or a remote, copy. Default: all |
+| `status` | `stale`, `merged` and `gone`, separated by spaces (`+` in a URL): branches with any of them |
+| `q` | Part of a branch name or of its last commit's author |
+| `sort` | `name`, `author`, `ahead`, `merged`, `upstream`, `forked` or `status`. Default: the last commit, newest first |
+| `rev=1` | Reverse the order |
 
 ## Keyboard shortcuts
 
@@ -352,6 +390,16 @@ In the palette:
 | <kbd>Enter</kbd> | Go there, or run the action |
 | <kbd>Shift</kbd> <kbd>Enter</kbd> | On a branch: focus it instead of only selecting its commit |
 | <kbd>Esc</kbd> | Close the palette |
+
+In the Branches view:
+
+| Key | Action |
+|---|---|
+| <kbd>↓</kbd> <kbd>↑</kbd> or <kbd>j</kbd> <kbd>k</kbd> | Next / previous branch |
+| <kbd>Home</kbd> <kbd>End</kbd> | First / last branch |
+| <kbd>Enter</kbd> | Focus the selected branch in History |
+| <kbd>Esc</kbd> | Clear the selection |
+| <kbd>/</kbd> | Go to the filter field; <kbd>Enter</kbd> or <kbd>↓</kbd> there goes back to the list |
 
 In the repository menu (click the repository's name in the header) and on the home page:
 
@@ -395,11 +443,14 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click **Refresh**, or **Reload** in the "History changed" banner | Load branches, tags and HEAD again after work elsewhere |
 | Click the repository's name in the header | Switch to a recent or scanned repository, or open one by its path |
 | Click **Go to…** in the header | Open the palette |
+| Click a branch's name in the Branches view | Focus it in History |
+| Click a column header in the Branches view | Sort by that column; click again to reverse |
 | Click ✕ next to a recent repository | Take it off the Recent list |
 
 ## Configuration
 
-Open **Settings** in the left column (or from the home page) to edit your scan roots and Jira settings. They're
+Open **Settings** in the left column (or from the home page) to edit your scan roots, Jira settings and branch
+staleness thresholds. They're
 saved to `~/.config/gittree/config.json` (`$XDG_CONFIG_HOME/gittree/config.json` when `XDG_CONFIG_HOME` is set),
 never inside your repositories. gittree writes the file only when you save Settings or add a scan root, and keeps
 any other keys in it, so you can still edit it by hand: gittree reads it on every request, and Save won't
@@ -411,7 +462,8 @@ overwrite changes made to the file after the Settings page loaded it.
   "jira": {
     "baseUrl": "https://your-company.atlassian.net",
     "projectKeys": ["SHOP", "OPS"]
-  }
+  },
+  "staleness": { "agingAfterDays": 14, "staleAfterDays": 60 }
 }
 ```
 
@@ -420,6 +472,8 @@ overwrite changes made to the file after the Settings page loaded it.
 | `scanRoots` | Folders whose repositories the repository menu and the home page list (up to 20): full paths, or starting with `~`. gittree looks 4 folders deep and skips hidden folders, dependencies (`node_modules`, `vendor`, `venv`) and build output (`build`, `dist`, `target`, …). None by default |
 | `jira.baseUrl` | Your Jira's http(s) address. Issue keys link to `<baseUrl>/browse/<KEY>` |
 | `jira.projectKeys` | Project keys to look for, as a list or one string (`"SHOP, OPS"`). Without them, gittree uses a generic pattern |
+| `staleness.agingAfterDays` | Days without commits before a branch is *aging* in the Branches view. Default: 30 |
+| `staleness.staleAfterDays` | Days without commits before a branch is *stale*; more than `agingAfterDays`. Default: 90 |
 
 Invalid values in a hand-edited file are skipped rather than fatal, and Settings lists them. Next to
 `config.json`, gittree keeps `recents.json` (the last 20 repositories you opened) and, while it runs,
@@ -598,10 +652,10 @@ src/
   server/      CLI (and its hand-off to a running gittree), Fastify app, security guard, git runner and
                parsers, repository registry (recents, scan roots), settings, routes
   web/         React app: graph layout worker, History view, search, commit details, diff viewer, fetch,
-               repository menu and home page, Settings, Cmd+K palette
+               repository menu and home page, Settings, Cmd+K palette, Branches view
 test/
   fixtures/    builder for the fixture repositories
-  graph/       lane-layout snapshots, one per fixture and graph order
+  graph/       lane-layout snapshots, one per fixture and graph order; the Branches view's counts against git's
   e2e/         Playwright specs
 PLAN.md        product plan: decisions, architecture, milestones
 ```
@@ -622,7 +676,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M2 Details & diffs | Commit details, file lists, diff viewer, conflict resolutions, Jira and hosting links |
 | ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
 | ✅ | M4 Repos & fetch | Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh; Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree; the Cmd+K palette |
-| | M5 Branches | Stale, merged and upstream-gone branches with ahead/behind counts and copyable cleanup commands |
+| 🚧 | M5 Branches | ✅ The Branches view: one row per branch with ahead/behind counts, merged, upstream state and active/aging/stale (thresholds in Settings), filters and sorting, copyable delete commands. Next: "maybe merged" for rebased branches (`git cherry`), a squash-merge check, a base branch picker, copying several branches' commands at once, hosting links |
 | | M6 File history & blame | File finder, history across renames, blame tinted by age |
 | | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |
 | | M8 Polish | Dark-mode pass, empty and error states, performance budget |

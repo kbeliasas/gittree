@@ -1,8 +1,8 @@
 ---
 name: toolchain-gotchas
-description: Silent failure modes in gittree's tooling (pnpm 12 release age and skill approvals, no pnpm link --global, Playwright skipping typecheck, TanStack's streamedQuery export, fixture .repos, rebuilding dist under a running server, browser-pane keys and previews)
-keywords: [gotchas, pnpm, approve, skills, link, global, symlink, install, typecheck, dom, playwright, tanstack, streamedQuery, vitest, fixtures, browser, preview, keyboard]
-updated: 2026-11-30
+description: Silent failure modes in gittree's tooling (pnpm 12 release age and skill approvals, no pnpm link --global, Playwright skipping typecheck, fixed clock for ages in E2E, TanStack's streamedQuery export, fixture .repos, rebuilding dist under a running server, browser-pane keys and previews)
+keywords: [gotchas, clock, clipboard, fixture-now, pnpm, approve, skills, link, global, symlink, install, typecheck, dom, playwright, tanstack, streamedQuery, vitest, fixtures, browser, preview, keyboard]
+updated: 2026-12-01
 ---
 
 ### Rule / Fact
@@ -18,6 +18,9 @@ updated: 2026-11-30
   after `page.goto` can beat the app's key listener: press it inside `expect(…).toPass()` until the dialog shows. Run typecheck after editing specs;
   check DOM properties structurally (`'selectionStart' in el`). `pnpm exec playwright test` runs the last build:
   `pnpm test:e2e <spec>` rebuilds first.
+- **Ages in E2E:** fixture dates are fixed (2025), so in real time every fixture branch is stale. Specs that check
+  ages fix the page clock first: `page.clock.setFixedTime(new Date(fixtures.now * 1000))` (timers keep running).
+  Clipboard checks need `context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin })`.
 - TanStack Query 5.108 exports `streamedQuery` only as `experimental_streamedQuery`.
 - `test/fixtures/.repos` (from `pnpm fixtures`) contains `*.test.ts` files; Vitest and tsconfig exclude it.
 - **`pnpm build` (and `pnpm test:e2e`) replace `dist/` under a gittree that is still running** (e.g. another
