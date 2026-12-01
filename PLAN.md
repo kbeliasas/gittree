@@ -84,20 +84,23 @@ History (home):
 - Click a ref badge: focus that branch (its own commits highlighted, fork point marked).
 - Click a file: the right panel widens into a full diff view; Esc returns.
 
-Branches (`vs main` = commits ahead / behind):
+Branches (one row per branch: a local branch with the remote branch it tracks; `vs main` = commits ahead / behind;
+the selected branch on the right):
 
 ```
-┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ Branches   Show: (Local|Remote|All)   [Stale] [Merged] [Gone]         stale after 90d │
-├───────────────────────────┬─────────┬────────┬─────────────┬────────┬─────────────────┤
-│ Branch                    │ Last    │ By     │ vs main     │ Merged │ Status          │
-├───────────────────────────┼─────────┼────────┼─────────────┼────────┼─────────────────┤
-│ feature/payments          │ 3h      │ alice  │ +3 / -0     │ no     │ active          │
-│ origin/hotfix/typo        │ 34d     │ bob    │ +2 / -41    │ no     │ aging           │
-│ feature/SHOP-7-export     │ 7mo     │ carol  │ +12 / -310  │ no     │ stale           │
-│ feature/SHOP-3-search     │ 5mo     │ alice  │ +0 / -88    │ yes    │ merged, delete? │
-│ bugfix/null-check         │ 2mo     │ bob    │ +1 / -52    │ no     │ upstream gone   │
-└───────────────────────────┴─────────┴────────┴─────────────┴────────┴─────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Show (Local|Remote|All)  [Stale 3] [Merged 1] [Gone 1]  [filter]   vs main · stale after 90d       │
+├───────────────────────┬──────┬─────────┬────────┬──────────┬──────────────┬────────────────────────┤
+│ Branch                │ Last │ vs main │ Merged │ Upstream │ Status       │ feature/SHOP-3-search  │
+├───────────────────────┼──────┼─────────┼────────┼──────────┼──────────────┤ local · SHOP-3 ↗       │
+│ main ⇅  HEAD          │ 2d   │ —       │ —      │ ↑1       │              │ Focus in History →     │
+│ feature/payments ⇅    │ 3d   │ +3 / −2 │ no     │ ↑1       │ active       │ Merged  yes, 14eb9a3   │
+│ origin/hotfix/typo    │ 1mo  │ +1 / −2 │ no     │ —        │ aging        │ Forked  cfcee60, 7mo   │
+│ bugfix/null-check     │ 2mo  │ +1 / −3 │ no     │ gone     │ gone aging   │ Status  merged stale   │
+│ release/1.x ⇅         │ 3mo  │ +1 / −3 │ no     │ ↓1       │ stale        │ Delete it              │
+│ feature/SHOP-3-search │ 5mo  │ +0 / −5 │ 5mo    │ none     │ merged stale │ git branch -d feature… │
+│ feature/SHOP-7-export │ 6mo  │ +2 / −8 │ no     │ none     │ stale        │ [Copy commands]        │
+└───────────────────────┴──────┴─────────┴────────┴──────────┴──────────────┴────────────────────────┘
 ```
 
 Files — history and blame:
@@ -218,7 +221,7 @@ complete one):
 | `GET /api/repos/:id/tree?at` · `file-history?path&at` · `blame?path&at&ws&moves` | File list (M3, for `path:` suggestions) · commits + rename points · line ranges → commit |
 | `GET /api/repos/:id/stats?ref&since&until` | The four stats datasets |
 | `POST /api/repos/:id/fetch` | NDJSON (like search): progress events (remote, phase, percent), then `done` (changed refs, last fetch time) or `error` (git's message, a hint, refs changed before the failure); git stops when the client disconnects. 409 `fetch_running` (one per repository) or `no_remotes` before streaming |
-| `GET` / `PUT /api/settings` · `POST /api/settings/scan-roots {path}` | config.json: scan roots and Jira (thresholds with M5, excluded paths with M7) and the file's revision · Save: validated per field (400 `invalid_settings` with `fields`), 409 `settings_changed` when the file changed since that revision, 409 `config_invalid` when it isn't a JSON object; other keys are kept · add one scan root and scan it |
+| `GET` / `PUT /api/settings` · `POST /api/settings/scan-roots {path}` | config.json: scan roots, Jira and staleness thresholds (excluded paths with M7) and the file's revision · Save: validated per field (400 `invalid_settings` with `fields`), 409 `settings_changed` when the file changed since that revision, 409 `config_invalid` when it isn't a JSON object; other keys are kept · add one scan root and scan it |
 | `POST /cli/open {path}` | Only for a second `gittree` (bearer secret from server.json; browser requests refused): opens the path and answers a fresh one-time sign-in link to it |
 
 Graph payload:
@@ -360,15 +363,31 @@ cursor from an older snapshot gets `409 snapshot_changed`.
 
 ### Branches & staleness
 
-- Columns: branch, local or remote (a local branch and its `origin/` twin at the same commit share one row), last
-  commit date and author, ahead/behind vs the default branch, merged?, upstream state (tracking · ahead/behind ·
-  gone · none), fork point and age.
-- Default rules (configurable): active < 30 days · aging 30–90 · stale > 90 days without commits · merged = tip
-  reachable from the default branch · gone = upstream deleted on the remote.
-- "Maybe merged" hint for rebased branches via `git cherry`; squash-merged branches can't be detected reliably and
-  stay marked unmerged, with a note.
-- Read-only actions: focus in graph, copy name, copy cleanup commands (`git branch -d …`,
-  `git push origin --delete …`).
+- One row per branch (M5, the user's pick): a local branch together with the remote branch it tracks (its
+  upstream, or `origin/<same name>` when it tracks nothing), even when the two point at different commits; remote
+  branches no local branch tracks get rows of their own. The default branch's row comes first: the base the
+  others are compared with.
+- Columns: branch (HEAD, "default", Jira keys), last commit (the newer of the row's tips, by committer date) and
+  its author, ahead/behind vs the default branch, merged (when: the merge that brought it in), upstream state (in
+  sync · ↑ not pushed · ↓ not pulled · gone · none), fork point, status. Every column sorts (last commit, newest
+  first, by default); a panel shows the selected branch in full, with its delete commands.
+- Rules (thresholds in Settings, `staleness` in config.json): active < 30 days · aging 30–90 · stale > 90 days
+  without commits · merged = every commit of the row in the default branch or its remote twin (pulled or only
+  fetched) · gone = upstream deleted on the remote. Filters: Local / Remote / All; Stale, Merged, Gone (rows with
+  any of them); part of a name or author. The URL holds them, the order and the selection.
+- Counted in the graph worker from the loaded graph, no git calls: each row against the default branch, each local
+  branch against its upstream; for a merged branch, the merge that brought it in and where it forked, as when the
+  branch is focused in History.
+- Read-only actions: focus in History (click the name, or Enter), copy the name, copy the delete commands:
+  `git branch -d` for a merged branch, `git branch -D` for one with commits the default branch doesn't have,
+  copied only through **Copy (force)**, which says how many commits they drop (the user's pick); plus
+  `git push <remote> --delete <branch>` for the remote branch in the row. Names are shell-quoted (branch names
+  come from other people's repositories too), `--` goes before a name that starts with a dash, and the
+  checked-out branch gets no local command.
+- Next (M5 part 2): a "maybe merged" hint for rebased branches via `git cherry`; a squash-merge check (read-only
+  `git patch-id`: a branch whose whole change equals one default-branch commit; squashes that needed conflict
+  fixes still look unmerged, with a note); a base branch picker (`vs main ▾`, in the URL); checkboxes to copy
+  several branches' commands at once; a link to each branch on its hosting service.
 
 ### File history & blame
 
@@ -413,7 +432,7 @@ Scope controls: branch (the default branch, or all refs), date range, excluded p
 
 - `~/.config/gittree/config.json`: scan roots and Jira (M4), staleness thresholds (M5), excluded paths (M7);
   per-repo overrides (default branch, Jira keys) aren't planned yet. Settings never live inside your repos. The
-  Settings view edits only scan roots and Jira; gittree writes the file only on Save or "Add as a scan root"
+  Settings view edits scan roots, Jira and the staleness thresholds; gittree writes the file only on Save or "Add as a scan root"
   (atomically, keeping keys it doesn't know), and Save sends the revision it read so a hand edit made meanwhile
   isn't overwritten. Next to it: `recents.json` (last 20 opened, newest first; read on every use, so other
   gittrees and hand edits show up) and `server.json` (see single instance).
@@ -436,13 +455,13 @@ Scope controls: branch (the default branch, or all refs), date range, excluded p
   scanned), branches and tags (Enter selects the commit they point at, Shift+Enter focuses a branch: the user's
   pick), commits (a 4+ hex hash prefix, or every typed word in the subject, newest of about equal matches first;
   up to 20), HEAD's files (a `path:` search, glob characters escaped, until M6's file view) and actions: Fetch
-  (Stop while it runs; only with remotes), Reload, Date/Topo order, First-parent (f), Topology only (t),
-  Branches… (b, opens the picker) and Settings. With nothing typed: recent picks (per repository, in the
-  browser's localStorage; the user's pick), the actions and recent repositories. Ranking: names, paths and
-  actions match fuzzily (letters in order; runs and word starts score, a substring always beats scattered
-  letters, letters strewn over a long text don't count); a repository's path only as one piece; an action named
-  in full beats a repository of the same name; kinds are ordered by their best match. Declined extras: kind
-  prefixes (`>`, `@`, `#`, `/`), more actions (copy hash, open on the hosting site, diff options, Rescan).
+  (Stop while it runs; only with remotes), Reload, Date/Topo order, First-parent (f), Topology only (t), Branches…
+  (b, opens the picker), Branches view (M5) and Settings. With nothing typed: recent picks (per repository, in the
+  browser's localStorage; the user's pick), the actions and recent repositories. Ranking: names, paths and actions
+  match fuzzily (letters in order; runs and word starts score, a substring always beats scattered letters, letters
+  strewn over a long text don't count); a repository's path only as one piece; an action named in full beats a
+  repository of the same name; kinds are ordered by their best match. Declined extras: kind prefixes (`>`, `@`,
+  `#`, `/`), more actions (copy hash, open on the hosting site, diff options, Rescan).
 - CLI: `gittree [path] [--port N] [--new] [--no-open]`. A second invocation reuses the running instance: it reads
   `~/.config/gittree/server.json` (mode 600: pid, port, a secret for the CLI, a build hash, the version), hands
   its path to `POST /cli/open` and opens the one-time link it gets back (valid for 10 minutes; a signed-in
@@ -540,7 +559,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M2 | Details & diffs — **done** | Details panel (full message, author/committer, merged commits marked in the graph, contained-in, Jira links from the config file, link to the hosting service), file list per parent or conflict resolutions (`--cc`), diff viewer (split/unified, Shiki, word diff, folding, ignore whitespace, large-diff gate), diff keys | M |
 | M3 | Search & focus — **done** | Filter bar + syntax, path/content search, dim/hide, branch visibility, first-parent, topology only. Landed as three pull requests in sequence: (1) search bar, in-browser filters, dim/hide, suggestions, negation, Jira ticket list; (2) `path:` / `content:` / `regex:` on the server, `path:` suggestions; (3) Branches picker and badge menu, first-parent, topology only with +N, keys f / t / b | L |
 | M4 | Repos & fetch — **done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Landed as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher (header menu + home page, path suggestions, remove from Recent, folder → scan root), single instance (`--new`), the home page when started outside a repository; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) and recent picks | M |
-| M5 | Branches | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link | M |
+| M5 | Branches — **1 of 2 done** | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link. Lands as two pull requests in sequence: (1) the Branches view from the graph: one row per branch (a local branch with its upstream), ahead/behind, merged, upstream state, active/aging/stale with thresholds in Settings, filters and sorting, a details panel, copyable delete commands (`-D` only through "Copy (force)"), focus in History, a palette entry — **done**; (2) "maybe merged" via `git cherry`, plus the extras taken: a squash-merge check (`git patch-id`), a base branch picker, copying several branches' commands at once, hosting links | M |
 | M6 | File history & blame | File finder, history across renames, blame with age tint, blame-before-change | M |
 | M7 | Stats | Numstat cache, four stats views, click-through to history | L |
 | M8 | Polish | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README | S |

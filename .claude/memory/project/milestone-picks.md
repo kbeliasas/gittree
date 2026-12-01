@@ -40,4 +40,4 @@ about them. A large milestone split into sequential PRs keeps each review small 
 - Offer extras at a milestone's start; don't re-offer a declined one unless the user brings it up.
 - Details live in PLAN.md §6–§9 and §12.
 
-Related: [[product-scope]]
+Related: [[product-scope]], [[branches-view-picks]] (M5)

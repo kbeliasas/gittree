@@ -26,6 +26,7 @@ const update = (revision: string, patch: Partial<Omit<SettingsUpdate, 'revision'
   revision,
   jira: { baseUrl: null, projectKeys: [] },
   scanRoots: [],
+  staleness: { agingAfterDays: 30, staleAfterDays: 90 },
   ...patch,
 });
 
@@ -60,6 +61,31 @@ describe('saveSettings', () => {
     const dir = folder(JSON.stringify({ jira: { baseUrl: 'https://x.example', projectKeys: ['SHOP'] }, scanRoots: ['~/code'], theme: 'dark' }));
     await saveSettings(dir, update((await readSettings(dir)).revision), home);
     expect(JSON.parse(fileOf(dir))).toEqual({ theme: 'dark' });
+  });
+
+  it('writes staleness thresholds that differ from the defaults, and removes them when they are back', async () => {
+    const dir = folder(JSON.stringify({ staleness: { agingAfterDays: 10, note: 'mine' } }));
+    const saved = await saveSettings(dir, update((await readSettings(dir)).revision, { staleness: { agingAfterDays: '45', staleAfterDays: 90 } }), home);
+    expect(saved.staleness).toEqual({ agingAfterDays: 45, staleAfterDays: 90 });
+    expect(JSON.parse(fileOf(dir))).toEqual({ staleness: { agingAfterDays: 45, note: 'mine' } });
+
+    await saveSettings(dir, update(saved.revision), home);
+    expect(JSON.parse(fileOf(dir))).toEqual({ staleness: { note: 'mine' } });
+  });
+
+  it('checks staleness thresholds: whole days, aging before stale', async () => {
+    const dir = folder('{}');
+    const revision = (await readSettings(dir)).revision;
+    await expect(saveSettings(dir, update(revision, { staleness: { agingAfterDays: 'soon', staleAfterDays: 0 } }), home)).rejects.toMatchObject({
+      fields: { 'staleness.agingAfterDays': expect.stringContaining('whole number'), 'staleness.staleAfterDays': expect.stringContaining('whole number') },
+    });
+    await expect(saveSettings(dir, update(revision, { staleness: { agingAfterDays: 2.5, staleAfterDays: 4000 } }), home)).rejects.toMatchObject({
+      fields: { 'staleness.agingAfterDays': expect.any(String), 'staleness.staleAfterDays': expect.any(String) },
+    });
+    await expect(saveSettings(dir, update(revision, { staleness: { agingAfterDays: 60, staleAfterDays: 60 } }), home)).rejects.toMatchObject({
+      fields: { 'staleness.staleAfterDays': 'Make it more than the 60 days after which a branch is aging.' },
+    });
+    expect(fileOf(dir)).toBe('{}');
   });
 
   it('reports every invalid field and writes nothing', async () => {

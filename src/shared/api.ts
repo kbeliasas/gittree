@@ -158,6 +158,21 @@ export const JiraSettings = z.object({
 });
 export type JiraSettings = z.infer<typeof JiraSettings>;
 
+/**
+ * PLAN §8 staleness, for the Branches view: a branch is active until `agingAfterDays` days without
+ * commits, then aging, and stale after `staleAfterDays`.
+ */
+export const StalenessSettings = z.object({
+  agingAfterDays: z.number().int().positive(),
+  staleAfterDays: z.number().int().positive(),
+});
+export type StalenessSettings = z.infer<typeof StalenessSettings>;
+
+/** PLAN §14 defaults: active < 30 days, aging 30–90, stale > 90. */
+export const DEFAULT_STALENESS: StalenessSettings = { agingAfterDays: 30, staleAfterDays: 90 };
+/** Ten years: longer thresholds make no difference. */
+export const MAX_STALENESS_DAYS = 3650;
+
 export const SettingsResponse = z.object({
   /** The config file. */
   path: z.string(),
@@ -166,6 +181,7 @@ export const SettingsResponse = z.object({
   jira: JiraSettings,
   /** Folders searched for repositories, as written (`~` allowed). */
   scanRoots: z.array(z.string()),
+  staleness: StalenessSettings,
   /** What couldn't be used (unreadable JSON, invalid values); everything else still applies. */
   problems: z.array(z.string()),
 });
@@ -180,6 +196,11 @@ export const SettingsUpdate = z.object({
     projectKeys: z.array(z.string().max(100)).max(100),
   }),
   scanRoots: z.array(z.string().max(4096)).max(MAX_SCAN_ROOTS),
+  /** Days, as typed: checked on the server, which says what is wrong with each. */
+  staleness: z.object({
+    agingAfterDays: z.union([z.number(), z.string().max(20)]),
+    staleAfterDays: z.union([z.number(), z.string().max(20)]),
+  }),
 });
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>;
 

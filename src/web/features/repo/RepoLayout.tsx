@@ -14,7 +14,6 @@ import { StaleBanner } from './StaleBanner.tsx';
 const route = getRouteApi('/r/$repoId');
 
 const LATER_VIEWS = [
-  { name: 'Branches', milestone: 'M5' },
   { name: 'Files', milestone: 'M6' },
   { name: 'Stats', milestone: 'M7' },
 ] as const;
@@ -63,6 +62,11 @@ export function RepoLayout() {
             <li>
               <Link to="/r/$repoId/history" params={{ repoId }} className={NAV_LINK} activeProps={NAV_ACTIVE}>
                 History
+              </Link>
+            </li>
+            <li>
+              <Link to="/r/$repoId/branches" params={{ repoId }} className={NAV_LINK} activeProps={NAV_ACTIVE}>
+                Branches
               </Link>
             </li>
             {LATER_VIEWS.map((view) => (

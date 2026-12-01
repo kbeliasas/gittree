@@ -1,11 +1,11 @@
 import { realpath, stat } from 'node:fs/promises';
 
-import { MAX_SCAN_ROOTS, type SettingsResponse, type SettingsUpdate } from '../../shared/api.ts';
+import { DEFAULT_STALENESS, MAX_SCAN_ROOTS, MAX_STALENESS_DAYS, type SettingsResponse, type SettingsUpdate, type StalenessSettings } from '../../shared/api.ts';
 import { HttpError } from '../errors.ts';
 import { writeFileAtomic } from '../fs/atomic.ts';
 import { trimSlashes } from '../../shared/paths.ts';
 import { expandHome, isFullPath, tildify } from '../fs/paths.ts';
-import { isObject, parseHttpUrl, PROJECT_KEY, readConfigFile, readSettings, type ConfigFile } from './settings.ts';
+import { isObject, parseDays, parseHttpUrl, PROJECT_KEY, readConfigFile, readSettings, type ConfigFile } from './settings.ts';
 
 /** A form field's problem, keyed like the field ("jira.baseUrl", "scanRoots.2"). */
 export type FieldErrors = Record<string, string>;
@@ -20,6 +20,7 @@ export async function saveSettings(configDir: string, update: SettingsUpdate, ho
   const baseUrl = checkBaseUrl(update.jira.baseUrl, fields);
   const projectKeys = checkProjectKeys(update.jira.projectKeys, fields);
   const scanRoots = await checkScanRoots(update.scanRoots, home, fields);
+  const staleness = checkStaleness(update.staleness, fields);
   if (Object.keys(fields).length > 0) {
     throw new HttpError(400, 'invalid_settings', 'Some settings need fixing before they can be saved.', fields);
   }
@@ -34,6 +35,12 @@ export async function saveSettings(configDir: string, update: SettingsUpdate, ho
   setOrDelete(jira, 'projectKeys', projectKeys.length > 0 ? projectKeys : null);
   setOrDelete(config, 'jira', Object.keys(jira).length > 0 ? jira : null);
   setOrDelete(config, 'scanRoots', scanRoots.length > 0 ? scanRoots : null);
+  // Only thresholds that differ from the defaults are written.
+  const kept = isObject(config.staleness) ? { ...config.staleness } : {};
+  for (const field of ['agingAfterDays', 'staleAfterDays'] as const) {
+    setOrDelete(kept, field, staleness[field] === DEFAULT_STALENESS[field] ? null : staleness[field]);
+  }
+  setOrDelete(config, 'staleness', Object.keys(kept).length > 0 ? kept : null);
   await writeConfig(file, config);
   return readSettings(configDir);
 }
@@ -80,6 +87,21 @@ function checkProjectKeys(values: readonly string[], fields: FieldErrors): strin
       `Not a project key: ${invalid.join(', ')}. A key is 2 to 50 letters, digits or underscores and starts with a letter.`;
   }
   return keys;
+}
+
+/** The thresholds; with field errors (which stop the save), the defaults. */
+function checkStaleness(values: SettingsUpdate['staleness'], fields: FieldErrors): StalenessSettings {
+  const aging = parseDays(values.agingAfterDays);
+  const stale = parseDays(values.staleAfterDays);
+  const message = `Use a whole number of days from 1 to ${MAX_STALENESS_DAYS}.`;
+  if (aging === null) fields['staleness.agingAfterDays'] = message;
+  if (stale === null) fields['staleness.staleAfterDays'] = message;
+  if (aging === null || stale === null) return { ...DEFAULT_STALENESS };
+  if (aging >= stale) {
+    fields['staleness.staleAfterDays'] = `Make it more than the ${aging} days after which a branch is aging.`;
+    return { ...DEFAULT_STALENESS };
+  }
+  return { agingAfterDays: aging, staleAfterDays: stale };
 }
 
 async function checkScanRoots(values: readonly string[], home: string, fields: FieldErrors): Promise<string[]> {

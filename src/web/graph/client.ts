@@ -2,6 +2,7 @@ import { wrap, type Remote } from 'comlink';
 
 import type { GraphAnalysis } from './analyze.ts';
 import type { Dag, GraphInput } from './dag.ts';
+import type { DivergenceRequest, DivergenceResult } from './divergence.ts';
 import type { GraphWorkerApi } from './graph.worker.ts';
 import type { GraphView, LineRows } from './view.ts';
 
@@ -23,4 +24,10 @@ export function viewInWorker(dag: Dag, lines: LineRows, keep: Uint8Array): Promi
   const plainDag: Dag = { count: dag.count, parentStart: dag.parentStart, parentIdx: dag.parentIdx };
   const plainLines: LineRows = { owner: lines.owner, mainline: lines.mainline, mainlineTip: lines.mainlineTip };
   return graphWorker().view(plainDag, plainLines, keep) as Promise<GraphView>;
+}
+
+/** Counts how branches relate to the base branch, in the worker. */
+export function divergenceInWorker(dag: Dag, request: DivergenceRequest): Promise<DivergenceResult> {
+  const plainDag: Dag = { count: dag.count, parentStart: dag.parentStart, parentIdx: dag.parentIdx };
+  return graphWorker().divergence(plainDag, request) as Promise<DivergenceResult>;
 }
