@@ -59,10 +59,12 @@ interface FileListProps {
   /** The file whose diff is open. */
   selected?: string;
   onOpen(path: string): void;
+  /** Shows a History button per file (on hover or focus) that opens its history in the Files view. */
+  onHistory?(path: string): void;
 }
 
 /** PLAN §8: changed files grouped by folder, with status and +/−. */
-export function FileList({ files, selected, onOpen }: FileListProps) {
+export function FileList({ files, selected, onOpen, onHistory }: FileListProps) {
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? files : files.slice(0, SHOWN_AT_FIRST);
   const groups: Array<{ folder: string; files: ChangedFile[] }> = [];
@@ -87,14 +89,14 @@ export function FileList({ files, selected, onOpen }: FileListProps) {
               const moved = file.oldPath !== undefined && file.oldPath !== file.path;
               const isSelected = file.path === selected;
               return (
-                <li key={file.path}>
+                <li key={file.path} className="group flex items-center">
                   <button
                     type="button"
                     data-path={file.path}
                     aria-current={isSelected ? 'true' : undefined}
                     title={moved ? `${file.oldPath} → ${file.path}` : file.path}
                     className={cx(
-                      'flex w-full items-center gap-2 rounded px-1 py-0.5 text-left',
+                      'flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left',
                       isSelected ? 'bg-[var(--selected-bg)]' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/70',
                     )}
                     onClick={() => onOpen(file.path)}
@@ -110,6 +112,18 @@ export function FileList({ files, selected, onOpen }: FileListProps) {
                     </span>
                     <LineCounts file={file} />
                   </button>
+                  {onHistory && (
+                    <button
+                      type="button"
+                      data-history-for={file.path}
+                      className="ml-0.5 shrink-0 rounded px-1 py-0.5 text-[11px] text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-zinc-100 hover:text-zinc-900 focus:opacity-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      title={`${file.path}: its commits, renames followed (Files view)`}
+                      aria-label={`History of ${file.path}`}
+                      onClick={() => onHistory(file.path)}
+                    >
+                      History
+                    </button>
+                  )}
                 </li>
               );
             })}

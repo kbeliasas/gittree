@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isRepoPath } from './paths.ts';
+
 // Request and response shapes shared by the server (validation and
 // serialization) and the web client (parsing). Each schema doubles as a type.
 
@@ -131,6 +133,12 @@ export const WebLink = z.object({
    * URL-encoded, `{branch:query}` for the whole name URL-encoded.
    */
   branchUrl: z.string(),
+  /**
+   * A file at a commit, and a folder at a commit: `{sha}` stands for the full hash, `{path}` for the
+   * path with each `/`-separated part URL-encoded, `{path:query}` for the whole path URL-encoded.
+   */
+  fileUrl: z.string(),
+  folderUrl: z.string(),
   /** The remote whose URL the links come from: its branches are the ones on that host. */
   remote: z.string(),
 });
@@ -574,3 +582,70 @@ export type FileDiff = z.infer<typeof FileDiff>;
 
 /** Diffs with more changed lines than this wait for a "Load diff" click (PLAN §8: large diffs collapsed). */
 export const DIFF_AUTOLOAD_MAX_LINES = 2_000;
+
+// ---------------------------------------------------------------------------
+// Files view (PLAN §8 "File history & blame")
+
+/** A file or folder in the repository, as git lists it: `src/api/login.ts`, no leading or trailing slash. */
+export const RepoPath = z.string().min(1).max(4096).refine(isRepoPath, 'expected a path inside the repository, like src/app.ts');
+
+export const FileHistoryQuery = z.object({
+  path: RepoPath,
+  /** The revision whose history is shown: the commits that changed the path up to it. */
+  at: Sha,
+});
+export type FileHistoryQuery = z.infer<typeof FileHistoryQuery>;
+
+/** What a path is at a revision; `missing`: not there (deleted, or not yet added). */
+export const PathKind = z.enum(['file', 'symlink', 'submodule', 'folder', 'missing']);
+export type PathKind = z.infer<typeof PathKind>;
+
+/** The newest commits that changed a path are listed, up to this many. */
+export const FILE_HISTORY_LIMIT = 10_000;
+
+/** One commit of a file's or folder's history, and how it changed the path. */
+export const FileHistoryCommit = z.object({
+  sha: Sha,
+  /** Full hashes, first parent first. */
+  parents: z.array(Sha),
+  /** After `.mailmap`. */
+  author: z.object({ name: z.string(), email: z.string() }),
+  /** Unix seconds. */
+  authorTime: z.number().int(),
+  subject: z.string(),
+  /** A file's name in this commit (it changes at renames); for a folder, the folder. */
+  path: z.string(),
+  /**
+   * A file's change, compared with the first parent; a merge is listed only when the file differs
+   * from every parent (as with the `path:` search). Absent for folders.
+   */
+  status: FileStatus.optional(),
+  /** Renames and copies: the file's name before. */
+  oldPath: z.string().optional(),
+  similarity: z.number().int().min(0).max(100).optional(),
+  /** Folders: how many files inside changed. */
+  files: z.number().int().positive().optional(),
+  /** Lines added and removed (a merge: compared with the first parent); null for binary files and without contents. */
+  additions: z.number().int().nonnegative().nullable(),
+  deletions: z.number().int().nonnegative().nullable(),
+  binary: z.literal(true).optional(),
+});
+export type FileHistoryCommit = z.infer<typeof FileHistoryCommit>;
+
+export const FileHistoryPayload = z.object({
+  at: Sha,
+  path: z.string(),
+  kind: PathKind,
+  /** Newest first: `git log --follow` order for files, so renames are followed. */
+  commits: z.array(FileHistoryCommit),
+  /** Whether renames were followed: files only, and not in a partial clone without the contents. */
+  followed: z.boolean(),
+  /**
+   * A partial clone lacks file contents the history needs, and gittree doesn't download them: no
+   * line counts, renames not followed.
+   */
+  contentsMissing: z.literal(true).optional(),
+  /** More than FILE_HISTORY_LIMIT commits changed the path; the oldest aren't listed. */
+  truncated: z.literal(true).optional(),
+});
+export type FileHistoryPayload = z.infer<typeof FileHistoryPayload>;

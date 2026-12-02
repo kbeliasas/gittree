@@ -1,7 +1,7 @@
 import { fuzzyMatch, hashPrefix, subjectMatch, substringMatch, SUBSTRING, type TextMatch } from './match.ts';
 
 export type GroupId = 'recent' | 'actions' | 'repos' | 'refs' | 'commits' | 'files';
-type SourceGroup = Exclude<GroupId, 'recent'>;
+export type SourceGroup = Exclude<GroupId, 'recent'>;
 
 export interface RunOptions {
   /** Shift+Enter (or Shift+click): a branch is focused instead of just selected. */
@@ -67,9 +67,15 @@ const RECENT_BONUS = 8;
  * The palette's sections for `query`. With nothing typed: recent picks, the actions and the
  * recent repositories. Otherwise each kind's best matches, kinds with the best match first.
  */
-export function rankPalette(query: string, candidates: readonly Candidate[], recentKeys: readonly string[]): Section[] {
+export function rankPalette(
+  query: string,
+  candidates: readonly Candidate[],
+  recentKeys: readonly string[],
+  limits: Partial<Record<SourceGroup, number>> = {},
+): Section[] {
+  const limit = (group: SourceGroup) => limits[group] ?? GROUP_LIMITS[group];
   const typed = query.trim().toLowerCase();
-  if (typed === '') return idleSections(candidates, recentKeys);
+  if (typed === '') return idleSections(candidates, recentKeys, limit);
 
   const recent = new Set(recentKeys);
   const words = typed.split(/\s+/);
@@ -96,13 +102,13 @@ export function rankPalette(query: string, candidates: readonly Candidate[], rec
     const key = group === 'commits' ? (score: number) => Math.floor(score / 5) : (score: number) => score;
     list.sort((a, b) => key(b.score) - key(a.score) || a.row - b.row || a.item.candidate.title.localeCompare(b.item.candidate.title));
     const best = Math.max(...list.map((entry) => entry.score)) + WEIGHT[group];
-    sections.push({ group, title: GROUP_TITLES[group], items: list.slice(0, GROUP_LIMITS[group]).map((entry) => entry.item), best, order });
+    sections.push({ group, title: GROUP_TITLES[group], items: list.slice(0, limit(group)).map((entry) => entry.item), best, order });
   }
   sections.sort((a, b) => b.best - a.best || a.order - b.order);
   return sections.map(({ group, title, items }) => ({ group, title, items }));
 }
 
-function idleSections(candidates: readonly Candidate[], recentKeys: readonly string[]): Section[] {
+function idleSections(candidates: readonly Candidate[], recentKeys: readonly string[], limit: (group: SourceGroup) => number): Section[] {
   const byKey = new Map(candidates.map((candidate) => [candidate.key, candidate]));
   const recent = recentKeys
     .map((key) => byKey.get(key))
@@ -113,7 +119,7 @@ function idleSections(candidates: readonly Candidate[], recentKeys: readonly str
   if (recent.length > 0) sections.push({ group: 'recent', title: GROUP_TITLES.recent, items: recent.map(plain) });
   for (const group of ORDER) {
     const items = candidates.filter((candidate) => candidate.group === group && candidate.idle && !shown.has(candidate.key));
-    if (items.length > 0) sections.push({ group, title: GROUP_TITLES[group], items: items.slice(0, GROUP_LIMITS[group]).map(plain) });
+    if (items.length > 0) sections.push({ group, title: GROUP_TITLES[group], items: items.slice(0, limit(group)).map(plain) });
   }
   return sections;
 }

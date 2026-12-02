@@ -1,8 +1,8 @@
 ---
 name: git-diff-gotchas
-description: Verified git output quirks behind gittree's commit/diff endpoints (--cc lists, diff-tree commit-id line, log on non-commits, pathspec globs, quoted patch paths)
-keywords: [git, diff-tree, cc, combined, numstat, raw, conflict, merge, log, tree, tag, pathspec, glob, literal, quoted, unquote, commit-id]
-updated: 2026-11-27
+description: Verified git output quirks behind gittree's commit/diff/file-history endpoints (--cc lists, diff-tree commit-id line, log on non-commits, pathspec globs, quoted patch paths, log --follow and merges)
+keywords: [git, diff-tree, cc, combined, numstat, raw, conflict, merge, log, tree, tag, pathspec, glob, literal, quoted, unquote, commit-id, follow, file-history, rename]
+updated: 2026-12-02
 ---
 
 ### Rule / Fact
@@ -19,6 +19,14 @@ updated: 2026-11-27
 - **Pathspecs are globs and magic by default** (`a[1].txt`, `:(glob)…`): the runner sets
   `GIT_LITERAL_PATHSPECS=1` for every command; only a `path:` search for a typed glob opts out (see
   [[server-search-git]]).
+- **`git log --follow` lists no merges unless asked for a merge diff**: without `-c` merges produce no diff, so
+  they drop out. `-c` lists merges whose path differs from *every* parent (the `path:` search's rule);
+  `--diff-merges=first-parent` would also list merges that only bring a branch's change in. With `-z -c --raw
+  --numstat`, a merge prints its numstat records *before* its combined (`::`) records, ordinary commits raw first:
+  parse by position (`src/server/git/file-log.ts`).
+- `--follow` on a folder follows nothing (a plain pathspec); a deleted file's `--follow` history goes back across
+  the rename that created it. `log <tree id>` prints nothing with exit 0, so file history checks
+  `ls-tree <at>^{commit}` first (404 for trees and blobs).
 - Full-context trick: `-U<max blob size + 1>` makes one hunk holding the whole file (a file of n bytes has ≤ n+1
   lines); blob sizes come from one `cat-file --batch-check`.
 

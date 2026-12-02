@@ -133,6 +133,12 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
     if (first && current.current === sha) openFile(first.path);
   }, [queryClient, repoId, selectedSha, compare, openFile]);
   const setCompare = useCallback((value: CompareWith) => update({ parent: value === 1 ? undefined : value }), [update]);
+  // The Files view lists the file's commits up to the selected one (or up to HEAD, following it).
+  const headSha = model.payload.head.sha;
+  const openFileHistory = useCallback(
+    (path: string) => void navigate({ to: '/r/$repoId/files', params: { repoId }, search: { path, at: selectedSha === headSha ? undefined : selectedSha } }),
+    [navigate, repoId, selectedSha, headSha],
+  );
 
   const merged = useMemo(
     () => (parentCount(model, selected) > 1 ? mergedCommits(model, selected, (row) => model.commits[row]!.authorTime) : null),
@@ -359,6 +365,7 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
           onOpenFile={openFile}
           onCompare={setCompare}
           onIgnoreWhitespace={(ignore) => update({ ws: ignore ? true : undefined }, true)}
+          onFileHistory={openFileHistory}
         />
       ) : (
         <DetailsPanel
@@ -372,6 +379,7 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
           onFocusRef={toggleFocus}
           onCompare={setCompare}
           onOpenFile={openFile}
+          onFileHistory={openFileHistory}
         />
       )}
     </div>

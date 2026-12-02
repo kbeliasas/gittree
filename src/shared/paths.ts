@@ -9,3 +9,13 @@ export function trimSlashes(path: string): string {
 }
 
 const SLASH = 0x2f;
+
+/**
+ * Whether `path` is a path inside a repository the way git lists it: relative, `/`-separated, with
+ * no empty, `.` or `..` part (so no leading, trailing or doubled slash) and no NUL. Anything else
+ * may be in it: spaces, tabs, line breaks, quotes, a leading dash.
+ */
+export function isRepoPath(path: string): boolean {
+  if (path === '' || path.includes('\0')) return false;
+  return path.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+}

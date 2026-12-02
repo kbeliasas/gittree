@@ -5,6 +5,7 @@ import {
   CommitDetails,
   DirsResponse,
   FileDiff,
+  FileHistoryPayload,
   GraphPayload,
   HealthResponse,
   MessagesPayload,
@@ -85,6 +86,17 @@ export const treeQuery = (repoId: string, at: string) =>
     queryKey: ['tree', repoId, at],
     queryFn: ({ signal }) => getJson(`/api/repos/${repoId}/tree?at=${at}`, TreePayload, signal),
     structuralSharing: false,
+  });
+
+/**
+ * A file's or folder's commits up to a commit (PLAN §8 Files view). Keyed by hash: a history up to
+ * a commit never changes; the view asks again for HEAD's new hash when HEAD moves.
+ */
+export const fileHistoryQuery = (repoId: string, at: string, path: string) =>
+  queryOptions({
+    queryKey: ['file-history', repoId, at, path],
+    queryFn: ({ signal }) => getJson(`/api/repos/${repoId}/file-history?${new URLSearchParams({ at, path })}`, FileHistoryPayload, signal),
+    structuralSharing: false, // can be long, and replaced wholesale
   });
 
 /** Read from the config file on every request: a page reload picks up hand edits; Settings' Save updates it. */

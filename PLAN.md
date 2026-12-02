@@ -103,21 +103,25 @@ the selected branch on the right):
 └───────────────────────┴──────┴─────────┴────────┴──────────┴──────────────┴────────────────────────┘
 ```
 
-Files — history and blame:
+Files — a file's commits on the left (renames followed), on the right what the selected one changed (Diff) or
+blame at it (Blame, the default once M6 part 2 lands; the user's pick):
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ Files  src/api/login.ts @ main  [Cmd+P]         (History|Blame)  [ ] ignore whitespace │
+│ src / api / login.ts  at main  [Find file ⌘P]       [Show in History] [GitHub ↗]       │
 ├──────────────────────────────┬─────────────────────────────────────────────────────────┤
-│ History (renames followed)   │ Blame @ main · tinted by age                            │
-│ ● 9f8e7d6  3h  alice         │ 9f8e7d6 alice  3h │ 12 │ export async function login(   │
-│   Add login form             │                   │ 13 │   user: string, pass: string   │
-│ ● 3c4d5e6  5h  alice         │ e4f5a67 bob    9d │ 14 │ ) {                            │
-│   Login API client           │ 3c4d5e6 alice  5h │ 15 │   const res = await post(url)  │
-│ ● e4f5a67  9d  bob           │                   │ 16 │   return parse(res)            │
+│ M Add login form      +40 −2 │ 9f8e7d6 Add login form       (Diff|Blame) [ ] ignore ws │
+│   9f8e7d6 alice · 3h         │ 9f8e7d6 alice  3h │ 12 │ export async function login(   │
+│ M Login API client    +12    │                   │ 13 │   user: string, pass: string   │
+│   3c4d5e6 alice · 5h         │ e4f5a67 bob    9d │ 14 │ ) {                            │
+│ R Move auth            +1 −1 │ 3c4d5e6 alice  5h │ 15 │   const res = await post(url)  │
+│   e4f5a67 bob · 9d           │                   │ 16 │   return parse(res)            │
 │   renamed from auth.ts       │ e4f5a67 bob    9d │ 17 │ }                              │
 └──────────────────────────────┴─────────────────────────────────────────────────────────┘
 ```
+
+A folder (picked in the finder or in the path above) lists the commits that changed something inside it; on the
+right, the selected commit's files in the folder and one's diff.
 
 Stats:
 
@@ -193,7 +197,7 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
 | Conflict resolutions | `git diff-tree -r -z --cc --raw -p <merge>` — files without a `--cc` hunk (clean 3-way merges) are left out |
 | Path / content search | The graph page's commits (`rev-list --<order>-order --max-count --stdin`) in batches through `git diff-tree --stdin -r --root --no-renames --name-only --format=%x01%H` plus `-c -- <path>` (`:(glob)<path>` for globs) · `-S<text>` · `-G<regex> [-i]` |
 | Files at a commit | `git ls-tree -r -z --name-only <sha>` |
-| File history | `git log --follow --name-status --format=… <sha> -- <path>` |
+| File history | What the path is at the revision: `git ls-tree -z <sha>^{commit} -- <path>` · its commits: `git log -z -c --raw --numstat -M --follow --max-count=10001 --format=… <sha> -- <path>` (a folder: no `--follow`; a partial clone without the contents: `--raw --no-renames`, no counts, renames not followed) |
 | Blame | `git blame --porcelain [-w] [-M -C] [--ignore-revs-file .git-blame-ignore-revs] <sha> -- <path>` |
 | Maybe merged (Branches view) | Branches the base doesn't reach: `git for-each-ref --no-merged=<base> --no-merged=<its twin>` · rebased or cherry-picked: `git cherry <base> <branch>` (copies marked `-`) · squash-merged: `git diff <base>...<branch>` and the base's commits since the fork that touch those files (`git log -p <branch>..<base> -- <files>`) through one `git patch-id --stable` · no changes: `git diff --name-only <base>...<branch>` is empty |
 | Stats input | `git log --no-merges --numstat -M --format=… <ref>`, results cached per commit |
@@ -218,7 +222,7 @@ complete one):
 | `GET /api/repos/:id/commits/:sha?parent=1\|2…\|cc` | Full message, author and committer (with time zones), parents, changed files with status, +/−, renames, modes and sizes |
 | `GET /api/repos/:id/diff?sha&parent&path&ws` | Parsed hunks for one file (`path` must be in the commit's file list) |
 | `GET /api/repos/:id/search?kind=path\|content\|regex&value&flags&order&limit` | NDJSON: progress events with the commits matched so far, then `done` (or `error`); git stops when the client disconnects. 400 `bad_regex`, 409 `objects_missing` before streaming |
-| `GET /api/repos/:id/tree?at` · `file-history?path&at` · `blame?path&at&ws&moves` | File list (M3, for `path:` suggestions) · commits + rename points · line ranges → commit |
+| `GET /api/repos/:id/tree?at` · `file-history?path&at` · `blame?path&at&ws&moves` | File list (M3, for `path:` suggestions and the finder) · what the path is at `at` (file, symlink, submodule, folder or missing) and its commits up to `at`, newest first: each with the file's status, name (old name at renames) and +/−, or for a folder how many files inside changed; merges only where the path differs from every parent; cached by commit and path; `contentsMissing` in a partial clone · line ranges → commit (M6 part 2) |
 | `GET /api/repos/:id/branches/checks?base&kind` | "Maybe merged" checks of every branch the base branch (default: the default branch) doesn't reach: per branch and tip, its own commits, how many have copies in the base, whether it changes anything, the squash commit; or `contents_missing` (a partial clone) or `failed`. Cached per snapshot and base |
 | `GET /api/repos/:id/stats?ref&since&until` | The four stats datasets |
 | `POST /api/repos/:id/fetch` | NDJSON (like search): progress events (remote, phase, percent), then `done` (changed refs, last fetch time) or `error` (git's message, a hint, refs changed before the failure); git stops when the client disconnects. 409 `fetch_running` (one per repository) or `no_remotes` before streaming |
@@ -280,7 +284,10 @@ cursor from an older snapshot gets `409 snapshot_changed`.
   opens the first file's diff, `/` search, Cmd+K palette, Cmd+P file finder, Esc clears focus. Clicks and
   parent/child jumps add a Back entry; stepping with the keys replaces it. With a diff open: j/k next / previous
   file, `[` / `]` still move between commits (same file when that commit changed it, else its first file), the
-  arrow keys scroll the diff unless the commit list has the focus, Esc closes the diff.
+  arrow keys scroll the diff unless the commit list has the focus, Esc closes the diff. In the Files view (M6): j/k
+  next / previous commit of the file's history (also ↑/↓, PageUp/PageDown, Home/End while its list has the
+  focus); Cmd+P (⌘P on a Mac, Ctrl+P elsewhere; only in a repository, so it still prints elsewhere) opens the
+  finder on every repository page.
 - **Where it runs:** lane layout and branch lines in the worker; hover, Alt+hover and focus reachability on the main
   thread (well under a millisecond for 10k commits, and it has to keep up with the pointer).
 - **The URL holds the state** (repo, view, selection, filters): links are bookmarkable and browser Back/Forward
@@ -398,12 +405,35 @@ cursor from an older snapshot gets `409 snapshot_changed`.
 
 ### File history & blame
 
-- Pick a file with the fuzzy finder (tree at the selected commit), from a commit's file list, or from a hotspot.
-- History follows renames and marks rename points; the same commits are highlighted in the main graph.
-- Blame gutter per chunk (short SHA, author, age), tinted by age; click → select the commit; *Blame before this
-  change* re-blames at `<sha>^`; toggles for ignore whitespace (`-w`) and moved/copied lines (`-M -C`); honors
-  `.git-blame-ignore-revs` when present.
-- Virtualized lines with Shiki highlighting (grammars lazy-loaded).
+- M6 lands as two pull requests in sequence (the user's pick): (1) the Files view with a file's history; (2) blame.
+- Pick a file or folder with the finder (Cmd+P: the files and folders of the revision on screen, folders first
+  when nothing is typed; Shift+Enter runs a `path:` search instead), from a commit's file list or a diff (a
+  **History** button per file), from the Cmd+K palette, or later from a hotspot (M7). The **Files** view without a
+  file opens the finder.
+- History follows renames (`git log --follow`) and marks rename points ("renamed from auth.ts"), newest first, up to
+  a revision: HEAD (followed as it moves), or the commit it was opened from (`at`, "go to HEAD" returns). Each row:
+  status, subject, +/−, hash, author, age. Merges are listed where the file differs from every parent, as with the
+  `path:` search. A deleted file is listed with its deletion and where it came from.
+- Folders (extra taken, the user's pick): the commits that changed something inside, each with how many files and
+  lines; no blame, renames inside not followed. The path's folders are links to their own history.
+- Layout (the user's pick): the history on the left; on the right, what the selected commit changed: the file's
+  diff (the diff viewer of §8, with a merge's **vs parent / conflicts** switch, split/unified and ignore
+  whitespace), or for a folder its changed files there and one's diff. j / k step through the commits; the hash
+  links to the commit in History.
+- **Show in History** (the user's pick for "the same commits highlighted in the main graph"): History with a
+  `path:` term per name the file had (`path:src/api/login.ts path:src/auth.ts`, either matches), so other
+  branches' changes to those paths light up too. Declined: an exact `file:` term, no hand-over.
+- A link to the file (or folder) at the selected commit on its hosting service (extra taken: `fileUrl` /
+  `folderUrl` in `origin`'s web link; a deleted file links to the version before).
+- URL: `path`, `at`, `sel`, `parent`, `file` (a folder's open file), `ws`.
+- Partial clones without the contents: the commits that changed the path itself, without counts or renames,
+  and a note saying why (git isn't let to download them).
+- Next (M6 part 2): a **Diff | Blame** toggle on the right (Blame the default). Blame gutter per chunk (short
+  SHA, author, age), tinted by age; click → select the commit; *Blame before this change* re-blames at `<sha>^`;
+  toggles for ignore whitespace (`-w`) and moved/copied lines (`-M -C`); honors `.git-blame-ignore-revs` when
+  present; virtualized lines with Shiki highlighting (grammars lazy-loaded). Extras taken: line history (select
+  lines in blame → `git log -L`), line anchors on the hosting link (`#L10-L20`), find in file (Cmd+F in the
+  virtualized blame).
 
 ### Stats
 
@@ -461,7 +491,8 @@ Scope controls: branch (the default branch, or all refs), date range, excluded p
   **Go to…** in the header), on every page: hand-rolled like the Branches picker. Lists repositories (recent and
   scanned), branches and tags (Enter selects the commit they point at, Shift+Enter focuses a branch: the user's
   pick), commits (a 4+ hex hash prefix, or every typed word in the subject, newest of about equal matches first;
-  up to 20), HEAD's files (a `path:` search, glob characters escaped, until M6's file view) and actions: Fetch
+  up to 20), HEAD's files (Enter: the file's history in the Files view, M6; Shift+Enter: a `path:` search, glob
+  characters escaped) and actions: Fetch
   (Stop while it runs; only with remotes), Reload, Date/Topo order, First-parent (f), Topology only (t), Branches…
   (b, opens the picker), Branches view (M5) and Settings. With nothing typed: recent picks (per repository, in the
   browser's localStorage; the user's pick), the actions and recent repositories. Ranking: names, paths and actions
@@ -567,7 +598,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M3 | Search & focus — **done** | Filter bar + syntax, path/content search, dim/hide, branch visibility, first-parent, topology only. Landed as three pull requests in sequence: (1) search bar, in-browser filters, dim/hide, suggestions, negation, Jira ticket list; (2) `path:` / `content:` / `regex:` on the server, `path:` suggestions; (3) Branches picker and badge menu, first-parent, topology only with +N, keys f / t / b | L |
 | M4 | Repos & fetch — **done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Landed as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher (header menu + home page, path suggestions, remove from Recent, folder → scan root), single instance (`--new`), the home page when started outside a repository; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) and recent picks | M |
 | M5 | Branches — **done** | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link. Landed as two pull requests in sequence: (1) the Branches view from the graph: one row per branch (a local branch with its upstream), ahead/behind, merged, upstream state, active/aging/stale with thresholds in Settings, filters and sorting, a details panel, copyable delete commands (`-D` only through "Copy (force)"), focus in History, a palette entry; (2) "maybe merged" via `git cherry`, plus the extras taken: a squash-merge check (`git patch-id`), a base branch picker, picking several branches for one set of commands, hosting links | M |
-| M6 | File history & blame | File finder, history across renames, blame with age tint, blame-before-change | M |
+| M6 | File history & blame — **1 of 2 done** | File finder, history across renames, blame with age tint, blame-before-change. Lands as two pull requests in sequence: (1) the Files view: the Cmd+P finder (files and folders of the revision on screen), a file's history across renames with each commit's change to it (merges per parent or conflict resolutions), History buttons in commit file lists and diffs, the palette's files open it, Show in History (`path:` terms for every name), plus the extras folder history and a hosting link to the file — **done**; (2) blame with age tint, blame before this change, `-w`, `-M -C`, `.git-blame-ignore-revs`, plus the extras line history (`git log -L`), line anchors on the hosting link, find in file | M |
 | M7 | Stats | Numstat cache, four stats views, click-through to history | L |
 | M8 | Polish | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README | S |
 

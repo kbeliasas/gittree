@@ -39,6 +39,11 @@ const STATUS: Readonly<Record<string, FileStatus>> = {
   X: 'unknown',
 };
 
+/** A raw diff record's status letter (`M`, `R`, …) as a FileStatus. */
+export function statusFromLetter(letter: string): FileStatus {
+  return STATUS[letter] ?? 'unknown';
+}
+
 const NUMSTAT = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/;
 
 /**

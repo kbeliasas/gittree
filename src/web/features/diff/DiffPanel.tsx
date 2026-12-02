@@ -26,11 +26,13 @@ interface DiffPanelProps {
   onOpenFile(path: string, replace?: boolean): void;
   onCompare(compare: CompareWith): void;
   onIgnoreWhitespace(ignore: boolean): void;
+  /** Opens a file's history in the Files view. */
+  onFileHistory(path: string): void;
 }
 
 /** PLAN §4: clicking a file widens the right panel into a full diff view; Esc returns. */
 export function DiffPanel(props: DiffPanelProps) {
-  const { repoId, graph, row, compare, details, path, ignoreWhitespace, onClose, onOpenFile, onCompare, onIgnoreWhitespace } = props;
+  const { repoId, graph, row, compare, details, path, ignoreWhitespace, onClose, onOpenFile, onCompare, onIgnoreWhitespace, onFileHistory } = props;
   const { model, analysis } = graph;
   const commit = model.commits[row]!;
   const data = details.data?.sha === commit.sha ? details.data : undefined;
@@ -72,7 +74,7 @@ export function DiffPanel(props: DiffPanelProps) {
       <div className="flex min-h-0 flex-1">
         <nav aria-label="Changed files" className="w-[clamp(10rem,22%,16rem)] shrink-0 overflow-y-auto border-r border-zinc-200 p-2 dark:border-zinc-800">
           {files ? (
-            <FileList files={files} selected={path} onOpen={(next) => onOpenFile(next)} />
+            <FileList files={files} selected={path} onOpen={(next) => onOpenFile(next)} onHistory={onFileHistory} />
           ) : (
             <Notice>{!data && details.error ? 'No file list.' : 'Loading…'}</Notice>
           )}
@@ -90,6 +92,7 @@ export function DiffPanel(props: DiffPanelProps) {
               file={file}
               ignoreWhitespace={ignoreWhitespace}
               mode={compare === 'cc' ? 'unified' : mode}
+              onHistory={onFileHistory}
             />
           ) : (
             <Notice>{withoutFile(details, data, compare)}</Notice>
@@ -110,7 +113,7 @@ function withoutFile(details: UseQueryResult<CommitDetails>, data: CommitDetails
   return 'Loading…'; // until the first file opens
 }
 
-function ModeToggle({ mode, onChange, disabled }: { mode: DiffMode; onChange(mode: DiffMode): void; disabled: boolean }) {
+export function ModeToggle({ mode, onChange, disabled }: { mode: DiffMode; onChange(mode: DiffMode): void; disabled: boolean }) {
   return (
     <div
       role="group"
@@ -144,9 +147,12 @@ interface FileDiffViewProps {
   file: ChangedFile;
   ignoreWhitespace: boolean;
   mode: DiffMode;
+  /** Shows a History button that opens the file's history in the Files view. */
+  onHistory?(path: string): void;
 }
 
-function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mode }: FileDiffViewProps) {
+/** One file's diff with its header: binary and large diffs say so instead. */
+export function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mode, onHistory }: FileDiffViewProps) {
   const changedLines = (file.additions ?? 0) + (file.deletions ?? 0);
   const large = changedLines > DIFF_AUTOLOAD_MAX_LINES;
   const [loadAnyway, setLoadAnyway] = useState(false);
@@ -194,7 +200,7 @@ function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mode }: Fi
 
   return (
     <>
-      <FileHeader file={file} />
+      <FileHeader file={file} onHistory={onHistory} />
       {body}
     </>
   );
@@ -218,7 +224,7 @@ function emptyDiffMessage(file: ChangedFile, ignoreWhitespace: boolean): string 
 
 const MODE_NAMES: Record<string, string> = { '120000': 'symbolic link', '160000': 'submodule', '100755': 'executable' };
 
-function FileHeader({ file }: { file: ChangedFile }) {
+function FileHeader({ file, onHistory }: { file: ChangedFile; onHistory?(path: string): void }) {
   const kind = MODE_NAMES[file.newMode] ?? MODE_NAMES[file.oldMode];
   const modeChanged = file.oldMode !== file.newMode && file.oldMode !== '000000' && file.newMode !== '000000';
   return (
@@ -238,11 +244,21 @@ function FileHeader({ file }: { file: ChangedFile }) {
         </span>
       )}
       <LineCounts file={file} className="ml-auto" />
+      {onHistory && (
+        <button
+          type="button"
+          className="shrink-0 rounded border border-zinc-300 px-1.5 py-0.5 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          title="This file’s commits, renames followed (Files view)"
+          onClick={() => onHistory(file.path)}
+        >
+          History
+        </button>
+      )}
       <CopyButton text={file.path} label="Copy path" />
     </div>
   );
 }
 
-function Notice({ children }: { children: ReactNode }) {
+export function Notice({ children }: { children: ReactNode }) {
   return <div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">{children}</div>;
 }
