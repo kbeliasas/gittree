@@ -2,6 +2,7 @@
 
 - [product-scope](product-scope.md) — v1 scope (local read-only+fetch, <10k commits, TS React+Node, pnpm, tsdown) and features left out of v1. tags: scope, stack, read-only, deferred-features, tooling
 - [milestone-picks](milestone-picks.md) — per-milestone picks, extras and declines (M2; M3 and M4 as 3 sequential PRs, path globs, branch picker, fetch, switcher, Cmd+K palette). tags: m2, m3, m4, picks, extras, declined
+- [branch-merge-checks](branch-merge-checks.md) — "maybe merged": for-each-ref --no-merged union, git cherry, diff A...B + patch-id with fixed diff options, partial clones, stale results. tags: branches, cherry, patch-id, squash, partial
 - [branches-view-picks](branches-view-picks.md) — M5 picks: two PRs, one row per branch + upstream, -D behind a warning, squash check, base picker, bulk copy, hosting link. tags: m5, branches, cleanup, squash, extras
 - [build-and-runtime-gotchas](build-and-runtime-gotchas.md) — macOS git shim, process-group kill, Fastify static 403, zod validation errors, same-site localhost, Playwright CORS events. tags: gotchas, git, fastify, guard, playwright
 - [toolchain-gotchas](toolchain-gotchas.md) — pnpm 12 release age/approvals, no link --global, Playwright skips typecheck (no DOM lib) and shortcut-after-goto races, fixed clock for ages in E2E, streamedQuery export, rebuild under a running server, browser-pane keys/focus. tags: gotchas, pnpm, typecheck, playwright, clock, tanstack, preview, dist

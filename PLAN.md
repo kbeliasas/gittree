@@ -89,7 +89,7 @@ the selected branch on the right):
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Show (Local|Remote|All)  [Stale 3] [Merged 1] [Gone 1]  [filter]   vs main · stale after 90d       │
+│ Show (Local|Remote|All)  [Stale 3] [Merged 1] [Maybe 2] [Gone 2]  [filter]   vs [main ▾]           │
 ├───────────────────────┬──────┬─────────┬────────┬──────────┬──────────────┬────────────────────────┤
 │ Branch                │ Last │ vs main │ Merged │ Upstream │ Status       │ feature/SHOP-3-search  │
 ├───────────────────────┼──────┼─────────┼────────┼──────────┼──────────────┤ local · SHOP-3 ↗       │
@@ -155,7 +155,7 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
   rename detection, blame, `.mailmap`, worktrees, SHA-256 repos) and it is already on every machine that has repos.
   JS libraries (isomorphic-git, nodegit) are slower, need native builds, or lack blame and rename detection.
 - **Read-only guard.** The runner only accepts allowlisted subcommands (`log`, `show`, `diff`, `diff-tree`,
-  `rev-parse`, `rev-list`, `for-each-ref`, `ls-tree`, `cat-file`, `blame`, `cherry`, `symbolic-ref`,
+  `rev-parse`, `rev-list`, `for-each-ref`, `ls-tree`, `cat-file`, `blame`, `cherry`, `patch-id`, `symbolic-ref`,
   `config --get`, plus `fetch`). Arguments are arrays, never a shell string; user input (refs, paths, patterns)
   goes after `--end-of-options` or `--`. Environment: `GIT_OPTIONAL_LOCKS=0` (never takes `index.lock` while your
   IDE works), `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1` (file names with `*`, `[` or a leading `:` stay
@@ -195,7 +195,7 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
 | Files at a commit | `git ls-tree -r -z --name-only <sha>` |
 | File history | `git log --follow --name-status --format=… <sha> -- <path>` |
 | Blame | `git blame --porcelain [-w] [-M -C] [--ignore-revs-file .git-blame-ignore-revs] <sha> -- <path>` |
-| Rebased-merge hint | `git cherry <default-branch> <branch>` |
+| Maybe merged (Branches view) | Branches the base doesn't reach: `git for-each-ref --no-merged=<base> --no-merged=<its twin>` · rebased or cherry-picked: `git cherry <base> <branch>` (copies marked `-`) · squash-merged: `git diff <base>...<branch>` and the base's commits since the fork that touch those files (`git log -p <branch>..<base> -- <files>`) through one `git patch-id --stable` · no changes: `git diff --name-only <base>...<branch>` is empty |
 | Stats input | `git log --no-merges --numstat -M --format=… <ref>`, results cached per commit |
 | Fetch | `git fetch --all --prune --progress` (`-c core.askPass=`, see §8) · what changed = `for-each-ref` before vs after · last fetch time = newest mtime of `FETCH_HEAD` (the worktree's, and the main worktree's: `rev-parse --git-path FETCH_HEAD --git-common-dir`) |
 
@@ -214,11 +214,12 @@ complete one):
 | `GET /api/repos/:id/graph?order=date\|topo&limit&cursor` | Snapshot id, HEAD, default branch, refs, commits — one page (default 10,000 commits); `page.next` continues it |
 | `GET /api/repos/:id/snapshot` | `{ snapshot }`: the current refs snapshot (focus check, Refresh) |
 | `GET /api/repos/:id/messages?order&limit` | Message bodies (after the subject) of the graph's first page, by hash, for search |
-| `GET /api/repos/:id` | HEAD, shallow, commit count, web link for commits (from `origin`'s URL, no API calls), remote names, last fetch time |
+| `GET /api/repos/:id` | HEAD, shallow, commit count, web links for commits and branches (from `origin`'s URL, no API calls), remote names, last fetch time |
 | `GET /api/repos/:id/commits/:sha?parent=1\|2…\|cc` | Full message, author and committer (with time zones), parents, changed files with status, +/−, renames, modes and sizes |
 | `GET /api/repos/:id/diff?sha&parent&path&ws` | Parsed hunks for one file (`path` must be in the commit's file list) |
 | `GET /api/repos/:id/search?kind=path\|content\|regex&value&flags&order&limit` | NDJSON: progress events with the commits matched so far, then `done` (or `error`); git stops when the client disconnects. 400 `bad_regex`, 409 `objects_missing` before streaming |
 | `GET /api/repos/:id/tree?at` · `file-history?path&at` · `blame?path&at&ws&moves` | File list (M3, for `path:` suggestions) · commits + rename points · line ranges → commit |
+| `GET /api/repos/:id/branches/checks?base&kind` | "Maybe merged" checks of every branch the base branch (default: the default branch) doesn't reach: per branch and tip, its own commits, how many have copies in the base, whether it changes anything, the squash commit; or `contents_missing` (a partial clone) or `failed`. Cached per snapshot and base |
 | `GET /api/repos/:id/stats?ref&since&until` | The four stats datasets |
 | `POST /api/repos/:id/fetch` | NDJSON (like search): progress events (remote, phase, percent), then `done` (changed refs, last fetch time) or `error` (git's message, a hint, refs changed before the failure); git stops when the client disconnects. 409 `fetch_running` (one per repository) or `no_remotes` before streaming |
 | `GET` / `PUT /api/settings` · `POST /api/settings/scan-roots {path}` | config.json: scan roots, Jira and staleness thresholds (excluded paths with M7) and the file's revision · Save: validated per field (400 `invalid_settings` with `fields`), 409 `settings_changed` when the file changed since that revision, 409 `config_invalid` when it isn't a JSON object; other keys are kept · add one scan root and scan it |
@@ -384,10 +385,16 @@ cursor from an older snapshot gets `409 snapshot_changed`.
   `git push <remote> --delete <branch>` for the remote branch in the row. Names are shell-quoted (branch names
   come from other people's repositories too), `--` goes before a name that starts with a dash, and the
   checked-out branch gets no local command.
-- Next (M5 part 2): a "maybe merged" hint for rebased branches via `git cherry`; a squash-merge check (read-only
-  `git patch-id`: a branch whose whole change equals one default-branch commit; squashes that needed conflict
-  fixes still look unmerged, with a note); a base branch picker (`vs main ▾`, in the URL); checkboxes to copy
-  several branches' commands at once; a link to each branch on its hosting service.
+- "Maybe merged" (M5 part 2): for each branch the base doesn't reach, the server checks for a merge the graph can't
+  show: its commits as rebased or cherry-picked copies in the base (`git cherry`), a squash merge (a base commit
+  since the fork with the same change as the whole branch, by `git patch-id`; one that needed conflict fixes has
+  another change and stays unmerged, which the panel says), or no changes of its own. A row is maybe merged when
+  each of its branches is; its delete commands still need `-D`, and the warning says the commits look merged.
+  Partial clones that lack the contents say so instead of downloading them (`GIT_NO_LAZY_FETCH`).
+- Extras taken (M5 part 2): another base branch (`vs main ▾`, `base` in the URL; the default branch stays out of
+  the delete commands), picking several branches (their boxes, the header's box for every branch shown, or
+  Space) for one set of commands with "Copy merged only" next to "Copy all (force)" (`pick` in the URL), and a
+  link to each remote branch's page on its hosting service (`{branch}` in `origin`'s web link).
 
 ### File history & blame
 
@@ -559,7 +566,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M2 | Details & diffs — **done** | Details panel (full message, author/committer, merged commits marked in the graph, contained-in, Jira links from the config file, link to the hosting service), file list per parent or conflict resolutions (`--cc`), diff viewer (split/unified, Shiki, word diff, folding, ignore whitespace, large-diff gate), diff keys | M |
 | M3 | Search & focus — **done** | Filter bar + syntax, path/content search, dim/hide, branch visibility, first-parent, topology only. Landed as three pull requests in sequence: (1) search bar, in-browser filters, dim/hide, suggestions, negation, Jira ticket list; (2) `path:` / `content:` / `regex:` on the server, `path:` suggestions; (3) Branches picker and badge menu, first-parent, topology only with +N, keys f / t / b | L |
 | M4 | Repos & fetch — **done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Landed as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher (header menu + home page, path suggestions, remove from Recent, folder → scan root), single instance (`--new`), the home page when started outside a repository; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) and recent picks | M |
-| M5 | Branches — **1 of 2 done** | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link. Lands as two pull requests in sequence: (1) the Branches view from the graph: one row per branch (a local branch with its upstream), ahead/behind, merged, upstream state, active/aging/stale with thresholds in Settings, filters and sorting, a details panel, copyable delete commands (`-D` only through "Copy (force)"), focus in History, a palette entry — **done**; (2) "maybe merged" via `git cherry`, plus the extras taken: a squash-merge check (`git patch-id`), a base branch picker, copying several branches' commands at once, hosting links | M |
+| M5 | Branches — **done** | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link. Landed as two pull requests in sequence: (1) the Branches view from the graph: one row per branch (a local branch with its upstream), ahead/behind, merged, upstream state, active/aging/stale with thresholds in Settings, filters and sorting, a details panel, copyable delete commands (`-D` only through "Copy (force)"), focus in History, a palette entry; (2) "maybe merged" via `git cherry`, plus the extras taken: a squash-merge check (`git patch-id`), a base branch picker, picking several branches for one set of commands, hosting links | M |
 | M6 | File history & blame | File finder, history across renames, blame with age tint, blame-before-change | M |
 | M7 | Stats | Numstat cache, four stats views, click-through to history | L |
 | M8 | Polish | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README | S |
@@ -576,7 +583,7 @@ example, stats before search).
 | Fetch hangs on a credential prompt | Prompts disabled, SSH batch mode, 60 s timeout, clear error |
 | Interfering with your IDE's git use | Read commands only, `GIT_OPTIONAL_LOCKS=0`, retry transient lock errors |
 | git downloads what a partial clone lacks whenever a diff (or a bare repo's `.mailmap`) needs it: network access and new packs | `GIT_NO_LAZY_FETCH=1` (git 2.44+); commit details then list files without counts or renames, and diffs that need missing contents answer 409 `objects_missing`; the read-only test covers two partial clones. `content:`/`regex:` search answers 409 too (`path:` needs only trees). M7's `log --numstat` stats will meet the same |
-| Squash and rebase merges are invisible to "merged?" and habit stats | `git cherry` hint for rebases; squash merges estimated from messages and labeled as estimates |
+| Squash and rebase merges are invisible to "merged?" and habit stats | Branches view: "maybe merged" from `git cherry` (rebased, cherry-picked) and `git patch-id` (squash-merged; not when the squash needed conflict fixes); stats (M7): squash merges estimated from messages and labeled as estimates |
 | Jira false positives (`UTF-8`, `SHA-256`) | Configured project keys; deny-list fallback |
 | One person with several emails skews stats | `.mailmap` (`%aN` / `%aE`); an alias editor later |
 | A repo outgrows 10k commits | The graph endpoint accepts `limit`/`cursor` from day one; above the cap the UI loads the newest 10k and says how many older commits aren't shown ("load more" later); a real large-repo mode is a later project |
