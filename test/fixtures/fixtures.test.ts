@@ -112,7 +112,7 @@ describe('fixture scenarios', () => {
     );
   });
 
-  it('branches: active, aging, stale, merged, gone, remote-only, ahead and behind', () => {
+  it('branches: active, aging, stale, merged, gone, remote-only, ahead and behind; squashed, rebased, partly picked', () => {
     const tracking = Object.fromEntries(
       lines(git('branches', 'for-each-ref', '--format=%(refname:short)|%(upstream:track)', 'refs/heads')).map((line) =>
         line.split('|'),
@@ -120,8 +120,11 @@ describe('fixture scenarios', () => {
     );
     expect(tracking).toEqual({
       'bugfix/null-check': '[gone]',
+      'chore/logging': '',
       'feature/SHOP-3-search': '',
       'feature/SHOP-7-export': '',
+      'feature/SHOP-8-filters': '[gone]',
+      'feature/SHOP-9-tooltips': '',
       'feature/payments': '[ahead 1]',
       main: '[ahead 1]',
       'release/1.x': '[behind 1]',
@@ -136,6 +139,11 @@ describe('fixture scenarios', () => {
     expect(ageInDays('feature/payments')).toBe(3);
     expect(ageInDays('origin/hotfix/typo')).toBe(34);
     expect(ageInDays('feature/SHOP-7-export')).toBe(205);
+    // Merged without a merge commit: git cherry marks copies with "-"; the squash commit has the branch's whole change.
+    expect(lines(git('branches', 'cherry', 'main', 'feature/SHOP-9-tooltips')).map((line) => line[0])).toEqual(['-', '-']);
+    expect(lines(git('branches', 'cherry', 'main', 'chore/logging')).map((line) => line[0])).toEqual(['-', '+']);
+    expect(lines(git('branches', 'cherry', 'main', 'feature/SHOP-8-filters')).map((line) => line[0])).toEqual(['+', '+']);
+    expect(git('branches', 'diff', 'main...feature/SHOP-8-filters')).toBe(git('branches', 'show', '--format=', shas['squash-commit']!));
   });
 
   it('detached, empty and shallow repositories', () => {

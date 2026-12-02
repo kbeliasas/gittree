@@ -155,14 +155,14 @@ test.describe('with remote branches', () => {
       await expect(tab).toHaveURL(/\/history$/);
       const base = tab.url();
       const counted = tab.locator('[data-commit-count]');
-      await expect(counted).toHaveText('19 commits');
+      await expect(counted).toHaveText('29 commits');
       await tab.goto(`${base}?refs=local`);
-      await expect(counted).toHaveText('17 of 19 commits shown');
+      await expect(counted).toHaveText('27 of 29 commits shown');
       await expect(tab.locator('[data-badge="origin/hotfix/typo"]')).toHaveCount(0);
       await tab.goto(`${base}?refs=origin`);
-      await expect(counted).toHaveText('19 commits');
+      await expect(counted).toHaveText('29 commits');
       await tab.goto(`${base}?refs=head`);
-      await expect(counted).toHaveText('10 of 19 commits shown');
+      await expect(counted).toHaveText('14 of 29 commits shown');
       await expect(tab.locator('[data-branch-picks]')).toHaveText('Current (main)');
     } finally {
       await other.close();

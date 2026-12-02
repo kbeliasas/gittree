@@ -1,6 +1,7 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query';
 
 import {
+  BranchChecksPayload,
   CommitDetails,
   DirsResponse,
   FileDiff,
@@ -64,6 +65,18 @@ export const messagesQuery = (repoId: string, order: GraphOrder, snapshot: strin
     queryKey: ['messages', repoId, order, snapshot],
     queryFn: ({ signal }) => getJson(`/api/repos/${repoId}/messages?order=${order}`, MessagesPayload, signal),
     structuralSharing: false, // large, and replaced wholesale
+  });
+
+/**
+ * The Branches view's "maybe merged" checks against a base branch. Keyed by the graph's snapshot,
+ * so they follow the history when it reloads.
+ */
+export const branchChecksQuery = (repoId: string, snapshot: string, base: { name: string; kind: 'local' | 'remote' }) =>
+  queryOptions({
+    queryKey: ['branch-checks', repoId, snapshot, base.kind, base.name],
+    queryFn: ({ signal }) =>
+      getJson(`/api/repos/${repoId}/branches/checks?${new URLSearchParams({ base: base.name, kind: base.kind })}`, BranchChecksPayload, signal),
+    structuralSharing: false,
   });
 
 /** Every file at a commit; `path:` suggestions use HEAD's. */

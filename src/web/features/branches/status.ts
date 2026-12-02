@@ -1,5 +1,6 @@
 import type { StalenessSettings } from '../../../shared/api.ts';
 import type { GraphModel } from '../../graph/model.ts';
+import type { RowChecks } from './hints.ts';
 import type { BranchInfo } from './rows.ts';
 
 const DAY = 86_400;
@@ -13,22 +14,26 @@ export function ageOf(time: number, now: number, staleness: StalenessSettings): 
   return days >= staleness.agingAfterDays ? 'aging' : 'active';
 }
 
-/** The toolbar's status filters (M5: Stale, Merged, Gone). */
-export const FLAGS = ['stale', 'merged', 'gone'] as const;
+/** The toolbar's status filters (M5: Stale, Merged, Maybe merged, Gone). */
+export const FLAGS = ['stale', 'merged', 'maybe', 'gone'] as const;
 export type Flag = (typeof FLAGS)[number];
 
 export interface BranchStatus {
   age: Age;
   /** Every commit of the branch (local and remote) is in the base branch: deleting it loses nothing. */
   merged: boolean;
+  /** Not merged by the graph, but rebased, cherry-picked or squash-merged, or without changes of its own. */
+  maybe: boolean;
   /** The tracked branch was deleted on the remote. */
   gone: boolean;
 }
 
-export function statusOf(info: BranchInfo, model: GraphModel, now: number, staleness: StalenessSettings): BranchStatus {
+export function statusOf(info: BranchInfo, model: GraphModel, now: number, staleness: StalenessSettings, checks: RowChecks): BranchStatus {
+  const merged = info.vs !== null && info.vs.unmerged === 0;
   return {
     age: ageOf(model.commits[info.last]!.commitTime, now, staleness),
-    merged: info.vs !== null && info.vs.unmerged === 0,
+    merged,
+    maybe: !merged && checks.state === 'checked' && checks.hint !== null,
     gone: info.upstream.kind === 'gone',
   };
 }
@@ -64,11 +69,17 @@ export interface Sortable {
   author: string;
 }
 
-/** Cleanup candidates first: merged, gone, stale, aging, active. */
+/** Cleanup candidates first: merged, maybe merged, gone, stale, aging, active. */
 function severity(status: BranchStatus): number {
   if (status.merged) return 0;
-  if (status.gone) return 1;
-  return status.age === 'stale' ? 2 : status.age === 'aging' ? 3 : 4;
+  if (status.maybe) return 1;
+  if (status.gone) return 2;
+  return status.age === 'stale' ? 3 : status.age === 'aging' ? 4 : 5;
+}
+
+/** Merged, then maybe merged, then the rest. */
+function mergedRank(status: BranchStatus): number {
+  return status.merged ? 0 : status.maybe ? 1 : 2;
 }
 
 /** Out of sync first, then in sync, then branches without an upstream. */
@@ -95,7 +106,7 @@ export function compareRows(key: SortKey, model: GraphModel): (a: Sortable, b: S
       case 'ahead':
         return (a, b) => (b.info.vs?.ahead ?? -1) - (a.info.vs?.ahead ?? -1) || (b.info.vs?.behind ?? -1) - (a.info.vs?.behind ?? -1);
       case 'merged':
-        return (a, b) => Number(b.status.merged) - Number(a.status.merged) || time(b.info.vs?.merge ?? -1) - time(a.info.vs?.merge ?? -1);
+        return (a, b) => mergedRank(a.status) - mergedRank(b.status) || time(b.info.vs?.merge ?? -1) - time(a.info.vs?.merge ?? -1);
       case 'upstream':
         return (a, b) => upstreamRank(a.info) - upstreamRank(b.info);
       case 'forked':

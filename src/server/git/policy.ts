@@ -18,6 +18,7 @@ export const READ_SUBCOMMANDS = [
   'cat-file',
   'blame',
   'cherry',
+  'patch-id', // hashes a diff read from stdin (the Branches view's squash-merge check)
   'symbolic-ref',
   'config',
   'version',

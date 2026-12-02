@@ -405,7 +405,10 @@ function buildPeople(ctx: Context): RepoBuilder {
  * Relative to FIXTURE_NOW: feature/payments is active (3 days), origin/hotfix/typo
  * aging (34 days, remote only), bugfix/null-check aging with its upstream gone,
  * feature/SHOP-7-export stale (205 days), feature/SHOP-3-search merged,
- * release/1.x one behind its upstream, main one ahead of origin/main.
+ * release/1.x one behind its upstream, main one ahead of origin/main. Merged
+ * without a merge commit: feature/SHOP-8-filters squash-merged (and deleted on the
+ * remote, as hosting services do), feature/SHOP-9-tooltips rebased onto main, and
+ * the first of chore/logging's two commits cherry-picked.
  */
 function buildBranches(ctx: Context): { repo: RepoBuilder; origin: RepoBuilder } {
   const origin = init(ctx, 'branches-origin.git', { bare: true });
@@ -438,6 +441,34 @@ function buildBranches(ctx: Context): { repo: RepoBuilder; origin: RepoBuilder }
   r.commit('Guard against null customer', { by: 'bob', at: T0 + 150 * DAY, label: 'gone-tip' });
   r.git(['push', '-q', '-u', 'origin', 'bugfix/null-check']);
   r.switch('main');
+
+  r.branch('feature/SHOP-8-filters');
+  r.commit('SHOP-8 Filter orders by status', { by: 'carol', at: T0 + 120 * DAY, files: { 'src/filters.ts': filtersModule(['status']) } });
+  r.commit('SHOP-8 Filter orders by date', {
+    by: 'carol',
+    at: T0 + 122 * DAY,
+    label: 'squashed-tip',
+    files: { 'src/filters.ts': filtersModule(['status', 'date']) },
+  });
+  r.git(['push', '-q', '-u', 'origin', 'feature/SHOP-8-filters']);
+  r.switch('main');
+  r.branch('feature/SHOP-9-tooltips');
+  r.commit('SHOP-9 Tooltip on the export button', { by: 'zoe', at: T0 + 125 * DAY, files: { 'src/tooltips.ts': 'export const exportTip = "CSV";\n' } });
+  r.commit('SHOP-9 Tooltip on the search box', {
+    by: 'zoe',
+    at: T0 + 126 * DAY,
+    label: 'rebased-tip',
+    files: { 'src/tooltips.ts': 'export const exportTip = "CSV";\nexport const searchTip = "Name or SKU";\n' },
+  });
+  r.switch('main');
+  r.branch('chore/logging');
+  r.commit('Log failed payments', { by: 'bob', at: T0 + 130 * DAY, label: 'picked', files: { 'src/log/payments.ts': 'export const logPayments = true;\n' } });
+  r.commit('Log slow requests', { by: 'bob', at: T0 + 131 * DAY, label: 'partly-tip', files: { 'src/log/requests.ts': 'export const slowMs = 500;\n' } });
+  r.switch('main');
+  r.squash('feature/SHOP-8-filters', 'SHOP-8 Order filters (#8)', { by: 'alice', at: T0 + 140 * DAY, label: 'squash-commit' });
+  r.cherryPick('feature/SHOP-9-tooltips~1', { by: 'alice', at: T0 + 141 * DAY });
+  r.cherryPick('feature/SHOP-9-tooltips', { by: 'alice', at: T0 + 141 * DAY + HOUR, label: 'rebased-copy' });
+  r.cherryPick(r.sha('picked'), { by: 'bob', at: T0 + 142 * DAY, label: 'picked-copy' });
   r.commit('Update dependencies', { by: 'alice', at: T0 + 170 * DAY });
 
   r.branch('hotfix/typo');
@@ -457,8 +488,8 @@ function buildBranches(ctx: Context): { repo: RepoBuilder; origin: RepoBuilder }
   r.git(['remote', 'set-head', 'origin', 'main']);
   r.commit('Start 1.3 development', { by: 'alice', at: T0 + 208 * DAY, label: 'head' });
 
-  // Someone deletes bugfix/null-check on the remote; a pruning fetch notices.
-  origin.git(['branch', '-q', '-D', 'bugfix/null-check']);
+  // Someone deletes bugfix/null-check on the remote, and the squash-merged SHOP-8; a pruning fetch notices.
+  origin.git(['branch', '-q', '-D', 'bugfix/null-check', 'feature/SHOP-8-filters']);
   r.git(['fetch', '-q', '--prune', 'origin']);
   return { repo: r, origin };
 }
@@ -643,6 +674,19 @@ class RepoBuilder {
     this.#label(options.label);
   }
 
+  /** Commits `branch`'s whole change as one commit (`git merge --squash`), as a hosting service's squash merge does. */
+  squash(branch: string, message: string, options: { by: Person; at: number; label?: string }): void {
+    this.git(['merge', '-q', '--squash', branch]);
+    this.git(['commit', '-q', '-m', message], { ...identity('AUTHOR', options.by, options.at), ...identity('COMMITTER', options.by, options.at) });
+    this.#label(options.label);
+  }
+
+  /** Copies a commit onto HEAD, as a rebase does: its author stays, `options` commits it. */
+  cherryPick(rev: string, options: { by: Person; at: number; label?: string }): void {
+    this.git(['cherry-pick', rev], identity('COMMITTER', options.by, options.at));
+    this.#label(options.label);
+  }
+
   /** Creates a branch at `start` (default: HEAD) and checks it out. */
   branch(name: string, start?: string): void {
     this.git(['checkout', '-q', '-b', name, ...(start ? [start] : [])]);
@@ -761,6 +805,10 @@ function authModule(version: number): string {
   ];
   if (version >= 3) lines.push('', 'export const REFRESH_WINDOW_MS = 60_000;');
   return `${lines.join('\n')}\n`;
+}
+
+function filtersModule(fields: readonly string[]): string {
+  return `export const orderFilters = [${fields.map((field) => `'${field}'`).join(', ')}];\n`;
 }
 
 function retryModule(attempts: number, delayMs: number): string {

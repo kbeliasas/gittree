@@ -1,20 +1,41 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import type { StalenessSettings } from '../../../shared/api.ts';
+import type { StalenessSettings, WebLink } from '../../../shared/api.ts';
 import type { GraphModel } from '../../graph/model.ts';
 import { cx } from '../../lib/cx.ts';
 import { plural } from '../../lib/format.ts';
 import { jiraUrl, type JiraMatcher } from '../../lib/jira.ts';
 import type { HistorySearch } from '../../lib/search.ts';
+import type { MergeHint } from './hints.ts';
 import type { BranchInfo } from './rows.ts';
 import type { Age, BranchStatus } from './status.ts';
 
-/** The History view with the branch focused (its tip selected); the base branch can't be focused, so only its tip. */
+/** The History view with the branch focused (its tip selected); the default branch can't be focused, so only its tip. */
 export function historySearchFor(info: BranchInfo, model: GraphModel): HistorySearch {
   const sel = model.commits[info.tip]?.sha;
-  if (info.isBase) return { sel };
+  if (info.isDefault) return { sel };
   return { sel, focus: info.local?.name ?? info.remote?.name };
+}
+
+/** The row's remote branch on the hosting service the repository links to, if it has one there. */
+export function branchPage(info: BranchInfo, web: WebLink | null): { host: string; url: string } | null {
+  if (!web || !info.remote || info.remote.remote !== web.remote) return null;
+  const { branch } = info.remote;
+  const path = branch.split('/').map(encodeURIComponent).join('/');
+  return { host: web.host, url: web.branchUrl.replaceAll('{branch:query}', encodeURIComponent(branch)).replaceAll('{branch}', path) };
+}
+
+/** "rebased: its 2 commits are in main as copies" and the like, for titles and the panel. */
+export function hintText(hint: MergeHint, base: string): string {
+  switch (hint.kind) {
+    case 'rebased':
+      return hint.commits === 1 ? `its commit is in ${base} as a copy (rebased or cherry-picked)` : `its ${hint.commits} commits are in ${base} as copies (rebased or cherry-picked)`;
+    case 'squashed':
+      return `squash-merged: a commit in ${base} has the same change as the whole branch`;
+    case 'empty':
+      return `its commits change nothing ${base} doesn’t have`;
+  }
 }
 
 /** A link to a commit in the History view: its short hash. */
@@ -48,13 +69,19 @@ export function Chip({ className, title, children }: { className: string; title?
   );
 }
 
-/** Merged, upstream gone, and the age: active, aging or stale. */
-export function StatusChips({ status, ageTitle }: { status: BranchStatus; ageTitle: string }) {
+/** Merged (or maybe merged), upstream gone, and the age: active, aging or stale. */
+export function StatusChips({ status, ageTitle, maybeTitle }: { status: BranchStatus; ageTitle: string; maybeTitle?: string }) {
+  const flags = [status.merged && 'merged', status.maybe && 'maybe', status.gone && 'gone', status.age];
   return (
-    <span className="flex items-center gap-1" data-status={[status.merged && 'merged', status.gone && 'gone', status.age].filter(Boolean).join(' ')}>
+    <span className="flex items-center gap-1" data-status={flags.filter(Boolean).join(' ')}>
       {status.merged && (
         <Chip className="bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300" title="Every commit is in the base branch: deleting it loses nothing">
           merged
+        </Chip>
+      )}
+      {status.maybe && (
+        <Chip className="border border-dashed border-sky-400 text-sky-800 dark:border-sky-700 dark:text-sky-300" title={maybeTitle}>
+          maybe merged
         </Chip>
       )}
       {status.gone && (
