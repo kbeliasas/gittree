@@ -120,12 +120,19 @@ export const HeadInfo = z.object({
 });
 export type HeadInfo = z.infer<typeof HeadInfo>;
 
-/** Where the repository's commits can be viewed on the web, derived from a remote's URL (no API calls). */
+/** Where the repository's commits and branches can be viewed on the web, derived from a remote's URL (no API calls). */
 export const WebLink = z.object({
   /** "GitHub", "GitLab", "Bitbucket", "Azure DevOps". */
   host: z.string(),
   /** A commit's page; `{sha}` stands for the full hash. */
   commitUrl: z.string(),
+  /**
+   * A branch's page; `{branch}` stands for its name on the remote with each `/`-separated part
+   * URL-encoded, `{branch:query}` for the whole name URL-encoded.
+   */
+  branchUrl: z.string(),
+  /** The remote whose URL the links come from: its branches are the ones on that host. */
+  remote: z.string(),
 });
 export type WebLink = z.infer<typeof WebLink>;
 
@@ -298,6 +305,60 @@ export const MessagesPayload = z.object({
   bodies: z.record(Sha, z.string()),
 });
 export type MessagesPayload = z.infer<typeof MessagesPayload>;
+
+// ---------------------------------------------------------------------------
+// Branches view (PLAN §8): merges the commit graph can't show
+
+/** Which base branch to check against: a branch's name as in the graph's refs; the default branch when absent. */
+export const BranchChecksQuery = z.object({
+  base: z.string().min(1).max(1000).optional(),
+  /** Local or remote, when a local branch has the same name as a remote one. */
+  kind: z.enum(['local', 'remote']).optional(),
+});
+export type BranchChecksQuery = z.infer<typeof BranchChecksQuery>;
+
+const CheckedBranch = z.object({
+  /** "feature/x", "origin/feature/x". */
+  name: z.string(),
+  kind: z.enum(['local', 'remote']),
+  /** The commit that was checked: a result applies only while the branch still points there. */
+  tip: Sha,
+});
+
+/**
+ * A branch the base branch doesn't reach, checked for merges that left no trace in the graph:
+ * rebased or cherry-picked copies of its commits (`git cherry`), and a squash merge (one base
+ * commit with the same change as the whole branch, by `git patch-id`).
+ */
+export const BranchCheck = z.discriminatedUnion('state', [
+  CheckedBranch.extend({
+    state: z.literal('checked'),
+    /** The branch's own commits, merges left out. */
+    commits: z.number().int().nonnegative(),
+    /** Of those, how many have a copy with the same change in the base branch. */
+    equivalent: z.number().int().nonnegative(),
+    /** Whether the branch changes anything since it forked; false: its commits add nothing. */
+    changes: z.boolean(),
+    /** The base commit with the same change as the whole branch: where it was squash-merged. */
+    squashedIn: Sha.optional(),
+  }),
+  /** A partial clone without the file contents the checks need (git isn't let to download them). */
+  CheckedBranch.extend({ state: z.literal('contents_missing') }),
+  CheckedBranch.extend({ state: z.literal('failed'), message: z.string() }),
+]);
+export type BranchCheck = z.infer<typeof BranchCheck>;
+
+export const BranchChecksPayload = z.object({
+  /** The refs snapshot the checks ran on. */
+  snapshot: z.string(),
+  /** The base branch; null when the repository has no branches. */
+  base: z.string().nullable(),
+  /** What the checks compared with: the base branch, or its remote twin when that has everything the base has and more. */
+  against: z.string().nullable(),
+  /** Every branch the base branch (or its twin) doesn't reach. */
+  branches: z.array(BranchCheck),
+});
+export type BranchChecksPayload = z.infer<typeof BranchChecksPayload>;
 
 // ---------------------------------------------------------------------------
 // Server search (PLAN §8: path:, content:, regex:)

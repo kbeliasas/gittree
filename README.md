@@ -5,9 +5,9 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
-> **Status:** early development (v0.1.0). The History view (commit graph, search, graph views, commit details and
-> diffs) works, and so do the Branches view, Fetch, Settings, switching between repositories and the Cmd+K
-> palette. File history & blame and Stats come next; see the [roadmap](#roadmap).
+> **Status:** early development (v0.1.0). The History and Branches views (commit graph, search, graph views,
+> commit details and diffs; stale, merged and gone branches) work, and so do Fetch, Settings, switching between
+> repositories and the Cmd+K palette. File history & blame and Stats come next; see the [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -128,13 +128,21 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   yours to change in Settings. **Merged** means every commit of the branch is in the default branch, pulled or
   only fetched; **gone** means the branch it tracked was deleted on the remote (a fetch with `--prune` notices, and
   gittree's Fetch prunes).
-- Filter by **Local** or **Remote**, by **Stale**, **Merged** or **Gone**, and by part of a name or author; sort by
-  any column.
+- **Maybe merged:** a branch merged without a merge commit. gittree checks each branch the default branch doesn't
+  reach: its commits may be there as rebased or cherry-picked copies (`git cherry`), it may have been
+  squash-merged (one commit with the same change as the whole branch, by `git patch-id`), or its commits may change
+  nothing. A squash merge that needed conflict fixes looks like another change and isn't found.
+- Compare with another branch than the default one (**vs main ▾**), for example `develop`: the counts, merged and
+  the delete commands follow it.
+- Filter by **Local** or **Remote**, by **Stale**, **Merged**, **Maybe merged** or **Gone**, and by part of a name
+  or author; sort by any column.
 - Select a branch for the commands that delete it, locally and on its remote, to copy into a terminal: `git branch
-  -d` for a merged branch, `git branch -D` behind a **Copy (force)** that says how many commits it drops. gittree
-  never runs them, and names that a shell would read as more than a name are quoted.
-- Click a branch's name to focus it in History.
-- Counted in the browser from the loaded history: no extra git commands.
+  -d` for a merged branch, `git branch -D` behind a **Copy (force)** that says how many commits it drops. Pick
+  several branches (their boxes, or Space) for one set of commands, where **Copy merged only** leaves out the ones
+  that need force. gittree never runs them, and names that a shell would read as more than a name are quoted.
+- Click a branch's name to focus it in History; a branch on GitHub, GitLab, Bitbucket and the like links to its
+  page there, to check its pull request.
+- Counted in the browser from the loaded history; only the "maybe merged" checks run git.
 
 ### Jira links
 
@@ -313,11 +321,13 @@ milestone they arrive in. The header shows the repository (click its name to swi
 
 ### The Branches view
 
-**Branches** in the left column lists every branch with its status, newest first. Turn on **Stale**, **Merged** or
-**Gone** to see only those (branches with any of them), or type part of a name or an author to narrow the list.
-Select a branch, by clicking its row or with ↑/↓, for its details and the commands that delete it: **Copy
-commands** (or **Copy (force)**, for a branch with commits the default branch doesn't have) puts them on the
-clipboard. Click a branch's name, or press Enter, to focus it in History.
+**Branches** in the left column lists every branch with its status, newest first. Turn on **Stale**, **Merged**,
+**Maybe merged** or **Gone** to see only those (branches with any of them), or type part of a name or an author to
+narrow the list; **vs** picks the branch they are compared with. Select a branch, by clicking its row or with ↑/↓,
+for its details and the commands that delete it: **Copy commands** (or **Copy (force)**, for a branch with commits
+the default branch doesn't have) puts them on the clipboard. To delete several, tick their boxes (or press Space on
+each): the panel then shows one set of commands for all of them. Click a branch's name, or press Enter, to focus
+it in History.
 
 ### URL parameters
 
@@ -347,10 +357,12 @@ The Branches view (`/r/<repo-id>/branches`) has its own:
 |---|---|
 | `sel` | Selected branch, such as `feature/login`, or `origin/x` for a remote branch no local branch tracks |
 | `show` | `local` or `remote`: branches with a local, or a remote, copy. Default: all |
-| `status` | `stale`, `merged` and `gone`, separated by spaces (`+` in a URL): branches with any of them |
+| `status` | `stale`, `merged`, `maybe` and `gone`, separated by spaces (`+` in a URL): branches with any of them |
 | `q` | Part of a branch name or of its last commit's author |
 | `sort` | `name`, `author`, `ahead`, `merged`, `upstream`, `forked` or `status`. Default: the last commit, newest first |
 | `rev=1` | Reverse the order |
+| `base` | The branch the others are compared with, such as `develop`. Default: the default branch |
+| `pick` | Branches picked for deleting together, separated by spaces |
 
 ## Keyboard shortcuts
 
@@ -397,6 +409,7 @@ In the Branches view:
 |---|---|
 | <kbd>↓</kbd> <kbd>↑</kbd> or <kbd>j</kbd> <kbd>k</kbd> | Next / previous branch |
 | <kbd>Home</kbd> <kbd>End</kbd> | First / last branch |
+| <kbd>Space</kbd> | Pick the selected branch for deleting together with others, or drop it |
 | <kbd>Enter</kbd> | Focus the selected branch in History |
 | <kbd>Esc</kbd> | Clear the selection |
 | <kbd>/</kbd> | Go to the filter field; <kbd>Enter</kbd> or <kbd>↓</kbd> there goes back to the list |
@@ -445,6 +458,7 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click **Go to…** in the header | Open the palette |
 | Click a branch's name in the Branches view | Focus it in History |
 | Click a column header in the Branches view | Sort by that column; click again to reverse |
+| Tick a branch's box in the Branches view (the header's box: every branch shown) | Pick it, for one set of delete commands |
 | Click ✕ next to a recent repository | Take it off the Recent list |
 
 ## Configuration
@@ -486,7 +500,7 @@ gittree is designed to be safe to point at any repository on your machine.
 **It only reads.**
 
 - git runs through a fixed allowlist of read-only commands (`log`, `diff-tree`, `rev-parse`, `for-each-ref`,
-  `cat-file`, …). Arguments are passed as arrays, never through a shell, and refs and paths that come from the
+  `cat-file`, `cherry`, `patch-id`, …). Arguments are passed as arrays, never through a shell, and refs and paths that come from the
   browser are fenced off behind `--end-of-options` and `--`.
 - It never takes git's optional locks (`GIT_OPTIONAL_LOCKS=0`), so it doesn't compete with your IDE for
   `index.lock`. Terminal prompts are off, external diff tools and textconv filters never run, and variables such
@@ -625,7 +639,7 @@ tests and handy for trying things out. `pnpm fixtures` builds them into `test/fi
 | `multi-root` | Several root commits, one of them merged in as unrelated history |
 | `files` | Renames, moves, deletions, binary files, a mode change, a symlink, a large file, Unicode and other unusual file names |
 | `people` | `.mailmap` identities, a cherry-pick (author ≠ committer), Jira keys and look-alikes |
-| `branches` | Active, aging, stale, merged and upstream-gone branches, with `branches-origin.git` as its remote |
+| `branches` | Active, aging, stale, merged and upstream-gone branches, and squash-merged, rebased and partly cherry-picked ones, with `branches-origin.git` as its remote |
 | `detached` | A detached HEAD |
 | `empty` | No commits yet |
 | `shallow` | A shallow clone of `merges` |
@@ -676,7 +690,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M2 Details & diffs | Commit details, file lists, diff viewer, conflict resolutions, Jira and hosting links |
 | ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
 | ✅ | M4 Repos & fetch | Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh; Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree; the Cmd+K palette |
-| 🚧 | M5 Branches | ✅ The Branches view: one row per branch with ahead/behind counts, merged, upstream state and active/aging/stale (thresholds in Settings), filters and sorting, copyable delete commands. Next: "maybe merged" for rebased branches (`git cherry`), a squash-merge check, a base branch picker, copying several branches' commands at once, hosting links |
+| ✅ | M5 Branches | The Branches view: one row per branch with ahead/behind counts, merged and maybe merged (rebased, cherry-picked, squash-merged), upstream state and active/aging/stale (thresholds in Settings), filters and sorting, another base branch, copyable delete commands for one branch or several, links to the hosting service |
 | | M6 File history & blame | File finder, history across renames, blame tinted by age |
 | | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |
 | | M8 Polish | Dark-mode pass, empty and error states, performance budget |

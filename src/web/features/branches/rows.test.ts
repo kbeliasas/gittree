@@ -26,7 +26,7 @@ const REFS: GraphRef[] = [
 ];
 
 describe('groupBranches', () => {
-  const rows = groupBranches(REFS, { offset: 10, remotes: ['origin', 'up', 'up/stream'], base: 'main', headBranch: 'feature/a' });
+  const rows = groupBranches(REFS, { offset: 10, remotes: ['origin', 'up', 'up/stream'], base: 'main', defaultBranch: 'main', headBranch: 'feature/a' });
   const row = (key: string) => rows.find((r) => r.key === key)!;
 
   it('makes one row per branch: a local branch with the remote branch it tracks, even when they differ', () => {
@@ -50,6 +50,7 @@ describe('groupBranches', () => {
       remote: { name: 'origin/main', row: 1, remote: 'origin', branch: 'main' },
       upstream: { kind: 'tracking', name: 'origin/main', row: 1, configured: true },
       isBase: true,
+      isDefault: true,
       isHead: false,
     });
     expect(row('feature/a')).toMatchObject({ remote: { name: 'origin/feature/a' }, isHead: true, isBase: false });
@@ -79,7 +80,7 @@ describe('groupBranches', () => {
     // A local branch called "origin/hotfix" doesn't stand in for the remote branch origin/hotfix.
     expect(row('origin/hotfix')).toMatchObject({ local: { name: 'origin/hotfix' }, remote: null, upstream: { kind: 'none' } });
     expect(row('hotfix')).toMatchObject({ local: { name: 'hotfix' }, remote: { name: 'origin/hotfix' } });
-    const clash = groupBranches([ref('origin/x', 'local', 0), ref('origin/x', 'remote', 1)], { offset: 0, remotes: ['origin'], base: null, headBranch: null });
+    const clash = groupBranches([ref('origin/x', 'local', 0), ref('origin/x', 'remote', 1)], { offset: 0, remotes: ['origin'], base: null, defaultBranch: null, headBranch: null });
     expect(clash.map((r) => r.key)).toEqual(['origin/x', 'remotes/origin/x']);
   });
 
@@ -88,12 +89,33 @@ describe('groupBranches', () => {
       offset: 0,
       remotes: ['origin'],
       base: 'origin/main',
+      defaultBranch: 'origin/main',
       headBranch: null,
     });
     expect(remoteBase.map((r) => [r.key, r.isBase])).toEqual([
       ['topic', false],
       ['origin/main', true],
     ]);
+  });
+});
+
+describe('the base branch', () => {
+  const options = { offset: 10, remotes: ['origin'], defaultBranch: 'main', headBranch: null };
+  const flags = (rows: ReturnType<typeof groupBranches>) => rows.filter((r) => r.isBase || r.isDefault).map((r) => [r.key, r.isBase, r.isDefault]);
+
+  it('can be another branch than the default one, by its row key or a branch shown in a row', () => {
+    expect(flags(groupBranches(REFS, { ...options, base: 'feature/b' }))).toEqual([
+      ['main', false, true],
+      ['feature/b', true, false],
+    ]);
+    expect(flags(groupBranches(REFS, { ...options, base: 'origin/feature/b' }))).toEqual([
+      ['main', false, true],
+      ['feature/b', true, false],
+    ]);
+  });
+
+  it('falls back to the default branch when the picked one is gone', () => {
+    expect(flags(groupBranches(REFS, { ...options, base: 'no/such' }))).toEqual([['main', true, true]]);
   });
 });
 
@@ -107,7 +129,7 @@ describe('splitRemote', () => {
 
 describe('divergenceRequest', () => {
   it('compares every row with the base and its twin, and local branches with their upstream', () => {
-    const rows = groupBranches(REFS.slice(0, 7), { offset: 10, remotes: ['origin'], base: 'main', headBranch: null });
+    const rows = groupBranches(REFS.slice(0, 7), { offset: 10, remotes: ['origin'], base: 'main', defaultBranch: 'main', headBranch: null });
     expect(rows.map(tipsOf)).toEqual([[0, 1], [1], [2, 2], [3, 4]]);
     expect(divergenceRequest(rows)).toEqual({
       base: 0,
@@ -123,6 +145,6 @@ describe('divergenceRequest', () => {
   });
 
   it('has nothing to count without a base branch', () => {
-    expect(divergenceRequest(groupBranches(REFS, { offset: 10, remotes: ['origin'], base: null, headBranch: null }))).toBeNull();
+    expect(divergenceRequest(groupBranches(REFS, { offset: 10, remotes: ['origin'], base: null, defaultBranch: null, headBranch: null }))).toBeNull();
   });
 });

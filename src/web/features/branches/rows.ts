@@ -40,8 +40,10 @@ export interface BranchRow {
   /** The remote branch shown in this row (and deleted with it). */
   remote: RemoteTip | null;
   upstream: Upstream;
-  /** The branch the others are compared with: the default branch. */
+  /** The branch the others are compared with: the default branch, or the one picked instead. */
   isBase: boolean;
+  /** The repository's default branch: never offered for deletion. */
+  isDefault: boolean;
   /** HEAD's branch: git doesn't delete the checked-out branch. */
   isHead: boolean;
 }
@@ -51,13 +53,15 @@ export interface GroupOptions {
   offset: number;
   /** Names of the configured remotes, to split "origin/feature/x" into remote and branch. */
   remotes: readonly string[];
-  /** The base branch's name, as in `refs`. */
+  /** The base branch: a row's key, or a branch's name as in `refs`. */
   base: string | null;
+  /** The default branch's name, as in `refs`. */
+  defaultBranch: string | null;
   headBranch: string | null;
 }
 
 export function groupBranches(refs: readonly GraphRef[], options: GroupOptions): BranchRow[] {
-  const { offset, remotes, base, headBranch } = options;
+  const { offset, remotes, base, defaultBranch, headBranch } = options;
   const branches = refs.filter((ref) => ref.kind !== 'tag');
   // A local branch may be called like a remote branch ("origin/x"); upstreams are usually remote branches.
   const remoteByName = new Map(branches.filter((ref) => ref.kind === 'remote').map((ref) => [ref.name, ref]));
@@ -95,14 +99,7 @@ export function groupBranches(refs: readonly GraphRef[], options: GroupOptions):
   const rows: BranchRow[] = locals.map((local) => {
     const twin = twinOf(local);
     const remote = twin && owner.get(twin.name) === local.name ? remoteTip(twin) : null;
-    return {
-      key: local.name,
-      local: tip(local),
-      remote,
-      upstream: upstreamOf(local),
-      isBase: base !== null && (local.name === base || remote?.name === base),
-      isHead: local.name === headBranch,
-    };
+    return { key: local.name, local: tip(local), remote, upstream: upstreamOf(local), isBase: false, isDefault: false, isHead: local.name === headBranch };
   });
   for (const ref of branches) {
     if (ref.kind !== 'remote' || owner.has(ref.name)) continue;
@@ -112,11 +109,23 @@ export function groupBranches(refs: readonly GraphRef[], options: GroupOptions):
       local: null,
       remote: remoteTip(ref),
       upstream: { kind: 'remote' },
-      isBase: ref.name === base,
+      isBase: false,
+      isDefault: false,
       isHead: false,
     });
   }
+  // A picked base that isn't there (any more) falls back to the default branch.
+  const baseRow = rowFor(rows, base) ?? rowFor(rows, defaultBranch);
+  if (baseRow) baseRow.isBase = true;
+  const defaultRow = rowFor(rows, defaultBranch);
+  if (defaultRow) defaultRow.isDefault = true;
   return rows;
+}
+
+/** The row with this key; else the row a branch of this name is shown in (a remote branch folded into a local one's row). */
+export function rowFor<Row extends BranchRow>(rows: readonly Row[], name: string | null): Row | undefined {
+  if (name === null) return undefined;
+  return rows.find((row) => row.key === name) ?? rows.find((row) => row.local?.name === name || row.remote?.name === name);
 }
 
 /** "origin/feature/x" → origin + feature/x, by the configured remotes (a remote name may contain a slash). */

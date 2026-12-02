@@ -2,7 +2,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { DEFAULT_STALENESS } from '../../../shared/api.ts';
+import { DEFAULT_STALENESS, type RepoInfo } from '../../../shared/api.ts';
 import { Segmented, Toggle } from '../../components/Controls.tsx';
 import { errorMessage, ViewMessage } from '../../components/Screens.tsx';
 import type { GraphModel } from '../../graph/model.ts';
@@ -12,11 +12,13 @@ import { jiraMatcher } from '../../lib/jira.ts';
 import { repoInfoQuery, settingsQuery } from '../../lib/queries.ts';
 import { useNow } from '../../lib/useNow.ts';
 import { setShownSnapshot } from '../repo/freshness.ts';
-import { ageTitleOf, historySearchFor } from './BranchParts.tsx';
-import { BranchPanel } from './BranchPanel.tsx';
-import { BranchTable, type BranchEntry } from './BranchTable.tsx';
-import { flagsOf, type BranchesSearch } from './search.ts';
+import { ageTitleOf, hintText, historySearchFor } from './BranchParts.tsx';
+import { BranchPanel, PickedSection } from './BranchPanel.tsx';
+import { BranchTable, isPickable, type BranchEntry } from './BranchTable.tsx';
+import { rowChecks } from './hints.ts';
+import { flagsOf, picksOf, type BranchesSearch } from './search.ts';
 import { FLAGS, hasFlag, matchesFilter, sortRows, statusOf, type BranchFilter, type Flag, type SortKey } from './status.ts';
+import type { BranchInfo } from './rows.ts';
 import { useBranches, type Branches } from './useBranches.ts';
 
 const route = getRouteApi('/r/$repoId/branches');
@@ -25,7 +27,8 @@ const route = getRouteApi('/r/$repoId/branches');
 export function BranchesView() {
   const { repoId } = route.useParams();
   const { data: repo } = useSuspenseQuery(repoInfoQuery(repoId));
-  const { data, error } = useBranches(repoId, repo.remotes);
+  const base = route.useSearch({ select: (search) => search.base });
+  const { data, error } = useBranches(repoId, repo.remotes, base);
   // What the page shows, for the "history changed" banner.
   const shownSnapshot = data?.model.payload.snapshot;
   useEffect(() => {
@@ -42,19 +45,20 @@ export function BranchesView() {
       </ViewMessage>
     );
   }
-  return <BranchesPage repoId={repoId} branches={data} />;
+  return <BranchesPage repoId={repoId} repo={repo} branches={data} />;
 }
 
 const FLAG_LABEL: Record<Flag, { label: string; title: string }> = {
   stale: { label: 'Stale', title: 'Branches without commits for longer than the stale threshold' },
   merged: { label: 'Merged', title: 'Branches whose every commit is in the base branch' },
+  maybe: { label: 'Maybe merged', title: 'Branches whose commits are in the base branch as rebased or cherry-picked copies, squash-merged ones, and ones that change nothing' },
   gone: { label: 'Gone', title: 'Local branches whose upstream was deleted on the remote' },
 };
 
-function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches }) {
+function BranchesPage({ repoId, repo, branches }: { repoId: string; repo: RepoInfo; branches: Branches }) {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const { model, rows, counting } = branches;
+  const { model, rows, counting, checks } = branches;
   const settings = useQuery(settingsQuery()).data;
   const staleness = settings?.staleness ?? DEFAULT_STALENESS;
   const projectKeys = settings?.jira.projectKeys;
@@ -62,7 +66,9 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
   const now = useNow(60_000);
   const tableRef = useRef<HTMLTableElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
-  const baseName = model.payload.defaultBranch;
+  const baseRow = rows.find((row) => row.isBase);
+  const baseName = baseRow ? (baseRow.local?.name ?? baseRow.remote!.name) : null;
+  const checking = checks.data === undefined && !checks.error;
 
   const update = useCallback(
     (patch: BranchesSearch, replace = false) => {
@@ -75,16 +81,20 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
   const entries = useMemo(
     (): BranchEntry[] =>
       rows.map((info) => {
-        const status = statusOf(info, model, now, staleness);
+        const rowCheck = rowChecks(info, model, checks);
+        const status = statusOf(info, model, now, staleness, rowCheck);
         const last = model.commits[info.last]!;
+        const hint = rowCheck.state === 'checked' ? rowCheck.hint : null;
         return {
           info,
           status,
           author: model.payload.authors[last.author]?.name ?? '',
           ageTitle: ageTitleOf(status, last.commitTime, now, staleness),
+          checks: rowCheck,
+          maybeTitle: hint ? `Maybe merged: ${hintText(hint, baseName ?? 'the base branch')}` : undefined,
         };
       }),
-    [rows, model, now, staleness],
+    [rows, model, now, staleness, checks, baseName],
   );
 
   const show = search.show ?? 'all';
@@ -105,6 +115,19 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
   const others = entries.filter((entry) => !entry.info.isBase).length;
   const shownOthers = shown.filter((entry) => !entry.info.isBase).length;
   const selected = shown.find((entry) => entry.info.key === search.sel) ?? null;
+  const pickKeys = useMemo(() => picksOf(search.pick), [search.pick]);
+  const picked = useMemo(() => entries.filter((entry) => isPickable(entry) && pickKeys.has(entry.info.key)), [entries, pickKeys]);
+  const pick = useCallback(
+    (keys: readonly string[], on: boolean) => {
+      const next = new Set(pickKeys);
+      for (const key of keys) {
+        if (on) next.add(key);
+        else next.delete(key);
+      }
+      update({ pick: [...next].join(' ') || undefined }, true);
+    },
+    [pickKeys, update],
+  );
 
   // The table takes the keys right away (unless something else has the focus).
   useEffect(() => {
@@ -143,7 +166,7 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
             >
               {FLAG_LABEL[flag].label}{' '}
               <span className="tabular-nums opacity-70" data-flag-count={flag}>
-                {counting && flag === 'merged' ? '…' : candidates.filter((entry) => hasFlag(entry.status, flag)).length}
+                {(counting && flag === 'merged') || (checking && flag === 'maybe') ? '…' : candidates.filter((entry) => hasFlag(entry.status, flag)).length}
               </span>
             </Toggle>
           ))}
@@ -165,8 +188,24 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
             }
           }}
         />
-        <span className="ml-auto shrink-0 text-zinc-500 dark:text-zinc-400" data-branch-count>
-          vs <strong className="font-medium text-zinc-700 dark:text-zinc-300">{baseName ?? 'no base branch'}</strong> ·{' '}
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-zinc-500 dark:text-zinc-400" data-branch-count>
+          <label className="flex items-center gap-1" title="The branch the others are compared with: ahead/behind, merged, delete commands">
+            vs
+            <select
+              aria-label="Compare with"
+              className="max-w-48 rounded border border-zinc-300 bg-[var(--page-bg)] px-1 py-0.5 font-medium text-zinc-800 dark:border-zinc-700 dark:text-zinc-200"
+              value={baseRow?.key ?? ''}
+              onChange={(event) => update({ base: event.target.value === model.payload.defaultBranch ? undefined : event.target.value, pick: undefined })}
+            >
+              {baseOptions(rows, model.payload.defaultBranch).map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {checking && <span data-checking>· checking merges…</span>}
+          <span>·</span>
           <Link to="/r/$repoId/settings" params={{ repoId }} className="hover:underline" title="Change the thresholds in Settings">
             aging after {staleness.agingAfterDays}d, stale after {staleness.staleAfterDays}d
           </Link>{' '}
@@ -174,6 +213,11 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
           {plural(others, 'branch', 'branches')}
         </span>
       </div>
+      {search.base !== undefined && baseRow?.key !== search.base && (
+        <p className="border-b border-zinc-200 px-3 py-1 text-xs text-amber-700 dark:border-zinc-800 dark:text-amber-400">
+          There is no branch {search.base} (any more): comparing with {baseName ?? 'the default branch'}.
+        </p>
+      )}
       {model.truncated && (
         <p className="border-b border-zinc-200 px-3 py-1 text-xs text-amber-700 dark:border-zinc-800 dark:text-amber-400">
           Only the newest {numberFormat.format(model.count)} commits are loaded: counts don’t include older ones, and branches that point at older commits
@@ -187,6 +231,7 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
           entries={shown}
           baseName={baseName}
           selected={selected?.info.key ?? null}
+          picks={pickKeys}
           sort={sort}
           reverse={reverse}
           counting={counting}
@@ -195,14 +240,18 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
           tableRef={tableRef}
           onSort={(key) => update(key === sort ? { rev: reverse ? undefined : true } : { sort: key === 'last' ? undefined : key, rev: undefined })}
           onSelect={select}
+          onPick={pick}
           onOpen={openInHistory}
           onFind={() => filterRef.current?.focus()}
         />
         <aside aria-label="Branch details" className="w-[clamp(16rem,30%,22rem)] shrink-0 overflow-auto border-l border-zinc-200 dark:border-zinc-800">
+          {picked.length > 0 && !counting && (
+            <PickedSection entries={picked} base={baseName ?? 'the base branch'} onClear={() => update({ pick: undefined }, true)} />
+          )}
           {selected ? (
-            <BranchPanel repoId={repoId} model={model} baseName={baseName} counting={counting} now={now} jira={jira} entry={selected} />
+            <BranchPanel repoId={repoId} model={model} baseName={baseName} counting={counting} now={now} jira={jira} web={repo.web} entry={selected} />
           ) : (
-            <Summary entries={entries} model={model} counting={counting} baseName={baseName} />
+            <Summary entries={entries} model={model} counting={counting} checking={checking} baseName={baseName} />
           )}
         </aside>
       </div>
@@ -210,8 +259,9 @@ function BranchesPage({ repoId, branches }: { repoId: string; branches: Branches
   );
 }
 
-/** With no branch selected: how many are active, aging, stale, merged and gone. */
-function Summary({ entries, model, counting, baseName }: { entries: readonly BranchEntry[]; model: GraphModel; counting: boolean; baseName: string | null }) {
+/** With no branch selected: how many are active, aging, stale, merged, maybe merged and gone. */
+function Summary(props: { entries: readonly BranchEntry[]; model: GraphModel; counting: boolean; checking: boolean; baseName: string | null }) {
+  const { entries, model, counting, checking, baseName } = props;
   const others = entries.filter((entry) => !entry.info.isBase);
   const count = (test: (entry: BranchEntry) => boolean) => others.filter(test).length;
   const lines: Array<[string, number | string, string]> = [
@@ -219,6 +269,7 @@ function Summary({ entries, model, counting, baseName }: { entries: readonly Bra
     ['Aging', count((e) => e.status.age === 'aging'), 'text-amber-700 dark:text-amber-400'],
     ['Stale', count((e) => e.status.age === 'stale'), 'text-rose-700 dark:text-rose-400'],
     ['Merged', counting ? '…' : count((e) => e.status.merged), 'text-sky-700 dark:text-sky-400'],
+    ['Maybe merged', counting || checking ? '…' : count((e) => e.status.maybe), 'text-sky-700 dark:text-sky-400'],
     ['Upstream gone', count((e) => e.status.gone), 'text-violet-700 dark:text-violet-400'],
   ];
   return (
@@ -235,12 +286,20 @@ function Summary({ entries, model, counting, baseName }: { entries: readonly Bra
         ))}
       </dl>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        Select a branch for its details and the commands that delete it. gittree only copies them: it never deletes branches. Click a name to
-        focus the branch in History.
+        Select a branch for its details and the commands that delete it, or pick several (Space, or their boxes) to delete them together.
+        gittree only copies the commands: it never deletes branches. Click a name to focus the branch in History.
       </p>
       {model.payload.head.branch === null && <p className="text-xs text-zinc-500 dark:text-zinc-400">HEAD is detached.</p>}
     </div>
   );
+}
+
+/** The branches to compare with: the default branch first, then local branches, then remote ones. */
+function baseOptions(rows: readonly BranchInfo[], defaultBranch: string | null): Array<{ key: string; label: string }> {
+  const rank = (row: BranchInfo) => (row.isDefault ? 0 : row.local ? 1 : 2);
+  return [...rows]
+    .sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key))
+    .map((row) => ({ key: row.key, label: row.isDefault && defaultBranch !== null ? `${row.key} (default)` : row.key }));
 }
 
 /** Drops empty values so they don't linger in the URL. */

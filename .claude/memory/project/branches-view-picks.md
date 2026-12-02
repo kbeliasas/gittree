@@ -3,7 +3,7 @@ name: branches-view-picks
 description: M5 (Branches view) picks — two sequential PRs, one row per branch incl. its upstream, -D behind a warning, extras squash check, base picker, bulk copy, hosting link
 keywords: [m5, branches, branches-view, picks, extras, pr-split, cleanup, delete, force, squash, patch-id, cherry, base, bulk, hosting, upstream, row]
 source: user's answers at the start of M5 (2026-12-01)
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 ### Rule / Fact
@@ -30,6 +30,7 @@ The user picks scope and extras at each milestone start; sequential PRs keep rev
 - `git branch -d` checks "merged" against the branch's upstream (HEAD when it has none or it's gone), not the
   default branch, so it may refuse a branch gittree calls merged; the panel says `-D` is safe then.
 - Names starting with `-`: `git branch -d -- -x` and `git push origin --delete -- -x` both work (checked on git
-  2.50); `cleanup.ts` `names()` adds the `--`. Bulk copy (part 2) should reuse `names()`/`shellQuote()`.
+  2.50); `cleanup.ts` `names()` adds the `--`, `commandsFor()` groups several rows (-d, -D, one push per remote).
+- The default branch never gets delete commands or a pick box, even when another base is picked.
 
 Related: [[milestone-picks]], [[product-scope]]

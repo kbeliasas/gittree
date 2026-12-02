@@ -52,6 +52,8 @@ const SAMPLES: Record<string, (sample: Sample) => SampleRequest[]> = {
     `/api/repos/${repo.id}/search?kind=regex&value=${encodeURIComponent('[a-z]+')}&flags=i`,
   ],
   'GET /api/repos/:id/tree': ({ repo, head }) => (head ? [`/api/repos/${repo.id}/tree?at=${head}`] : []),
+  // Cherry and squash checks read file contents: in partial clones each branch says contents_missing.
+  'GET /api/repos/:id/branches/checks': ({ repo }) => [`/api/repos/${repo.id}/branches/checks`],
   'GET /api/repos/:id/commits/:sha': ({ repo, head, merge }) => [
     ...(head ? [`/api/repos/${repo.id}/commits/${head}`] : []),
     ...(merge ? [`/api/repos/${repo.id}/commits/${merge}?parent=2`, `/api/repos/${repo.id}/commits/${merge}?parent=cc`] : []),

@@ -39,6 +39,7 @@ describe('allowlist', () => {
         'for-each-ref',
         'log',
         'ls-tree',
+        'patch-id',
         'rev-list',
         'rev-parse',
         'show',

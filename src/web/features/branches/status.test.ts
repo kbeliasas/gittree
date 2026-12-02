@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { GraphModel } from '../../graph/model.ts';
-import { cleanupOf, names, shellQuote } from './cleanup.ts';
+import { cleanupOf, commandsFor, deletionOf, names, shellQuote } from './cleanup.ts';
 import type { BranchInfo } from './rows.ts';
 import { flagsOf, validateBranchesSearch } from './search.ts';
+import type { RowChecks } from './hints.ts';
 import { ageOf, matchesFilter, sortRows, statusOf, type Sortable } from './status.ts';
+
+const NONE: RowChecks = { state: 'none' };
 
 const DAY = 86_400;
 const NOW = 1_000 * DAY;
@@ -21,6 +24,7 @@ function info(key: string, patch: Partial<BranchInfo> = {}): BranchInfo {
     remote: null,
     upstream: { kind: 'none' },
     isBase: false,
+    isDefault: false,
     isHead: false,
     tip: 0,
     last: 0,
@@ -40,9 +44,9 @@ describe('ageOf', () => {
 describe('statusOf', () => {
   const model = modelOf(5, 200);
   it('takes the age from the last commit, merged from every tip, gone from the upstream', () => {
-    expect(statusOf(info('a', { last: 1, vs: vs(0) }), model, NOW, STALENESS)).toEqual({ age: 'stale', merged: true, gone: false });
-    expect(statusOf(info('b', { vs: vs(0, 2) }), model, NOW, STALENESS)).toMatchObject({ age: 'active', merged: false });
-    expect(statusOf(info('c', { vs: null, upstream: { kind: 'gone', name: 'origin/c' } }), model, NOW, STALENESS)).toMatchObject({
+    expect(statusOf(info('a', { last: 1, vs: vs(0) }), model, NOW, STALENESS, NONE)).toEqual({ age: 'stale', merged: true, maybe: false, gone: false });
+    expect(statusOf(info('b', { vs: vs(0, 2) }), model, NOW, STALENESS, NONE)).toMatchObject({ age: 'active', merged: false });
+    expect(statusOf(info('c', { vs: null, upstream: { kind: 'gone', name: 'origin/c' } }), model, NOW, STALENESS, NONE)).toMatchObject({
       merged: false,
       gone: true,
     });
@@ -54,7 +58,7 @@ describe('filters and order', () => {
   const entry = (row: BranchInfo): Sortable & { key: string } => ({
     key: row.key,
     info: row,
-    status: statusOf(row, model, NOW, STALENESS),
+    status: statusOf(row, model, NOW, STALENESS, NONE),
     author: row.key === 'b' ? 'Bob Jones' : 'Alice',
   });
   const rows = [
@@ -118,6 +122,27 @@ describe('cleanupOf', () => {
       commands: ['git push up --delete x'],
       drops: 1,
     });
+  });
+});
+
+describe('commandsFor', () => {
+  it('deletes several rows with one command per kind of delete and per remote', () => {
+    const remote = (name: string, at = 'origin') => ({ name: `${at}/${name}`, row: 1, remote: at, branch: name });
+    const deletions = [
+      info('a', { remote: remote('a'), vs: vs(0) }),
+      info('b', { vs: vs(2) }),
+      info('c', { remote: remote('c', 'fork'), vs: vs(0) }),
+      info('origin/d', { local: null, remote: remote('d'), vs: vs(1) }),
+      info('e', { remote: remote('e'), isHead: true }),
+      info('main', { isDefault: true }),
+    ].map(deletionOf);
+    expect(deletions.at(-1)).toBeNull();
+    expect(commandsFor(deletions.filter((d) => d !== null))).toEqual([
+      'git branch -d a c',
+      'git branch -D b',
+      'git push origin --delete a d e',
+      'git push fork --delete c',
+    ]);
   });
 });
 

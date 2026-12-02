@@ -19,6 +19,7 @@ import { cliRoutes } from './routes/cli.ts';
 import { commitRoutes } from './routes/commits.ts';
 import { fetchRoutes } from './routes/fetch.ts';
 import { fsRoutes } from './routes/fs.ts';
+import { branchRoutes } from './routes/branches.ts';
 import { graphRoutes } from './routes/graph.ts';
 import { healthRoutes } from './routes/health.ts';
 import { repoRoutes } from './routes/repos.ts';
@@ -110,6 +111,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   graphRoutes(app, { git, registry });
   commitRoutes(app, { git, registry });
   searchRoutes(app, { git, registry });
+  branchRoutes(app, { git, registry });
   fetchRoutes(app, { git, registry, timeoutMs: options.fetchTimeoutMs });
   settingsRoutes(app, { configDir, registry });
   fsRoutes(app, { home: registry.home });
