@@ -3,7 +3,7 @@ name: partial-clone-lazy-fetch
 description: Partial clones make git download missing objects on demand (lazy fetch); gittree blocks it with GIT_NO_LAZY_FETCH, lists details without counts and answers 409 objects_missing for diffs
 keywords: [partial clone, blobless, filter, lazy fetch, promisor, GIT_NO_LAZY_FETCH, objects_missing, contentsMissing, read-only, offline, mailmap, uploadpack, allowFilter, numstat]
 source: fallback chosen by the user over failing details, relayed by the README session (2026-11-27)
-updated: 2026-11-27
+updated: 2026-12-02
 ---
 
 ### Rule / Fact
@@ -14,6 +14,8 @@ updated: 2026-11-27
 - The runner sets `GIT_NO_LAZY_FETCH=1` (git 2.44+; older git ignores it and still downloads). git then fails in
   two wordings: prefetching diffs say `fatal: could not fetch <oid> from promisor remote`; direct reads (`--cc`) say
   `fatal: unable to read <oid>`, which counts as missing only in a partial clone (`src/server/git/partial.ts`).
+- File history (`log --follow --numstat`) fails the same way; it falls back to `log -c --raw --no-renames`: the
+  commits that changed the path itself, no counts, no renames, `contentsMissing: true`, not cached.
 - Commit details then fall back to `diff-tree --raw --no-renames`: no counts, a rename is a deletion plus an
   addition, `compare.contentsMissing: true`, not cached. A file diff and the `--cc` view answer 409
   `objects_missing`, naming a git command that would download the contents.

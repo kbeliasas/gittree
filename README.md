@@ -5,9 +5,10 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
-> **Status:** early development (v0.1.0). The History and Branches views (commit graph, search, graph views,
-> commit details and diffs; stale, merged and gone branches) work, and so do Fetch, Settings, switching between
-> repositories and the Cmd+K palette. File history & blame and Stats come next; see the [roadmap](#roadmap).
+> **Status:** early development (v0.1.0). The History, Branches and Files views (commit graph, search, graph
+> views, commit details and diffs; stale, merged and gone branches; a file's or folder's history) work, and so do
+> Fetch, Settings, switching between repositories and the Cmd+K palette. Blame and Stats come next; see the
+> [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -118,6 +119,21 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - Binary files show their sizes; mode changes, symlinks and submodules are labeled; diffs with more than 2,000
   changed lines wait for a click on **Load diff**.
 
+### File history
+
+- **How did this file get here?** The Files view lists the commits that changed a file, newest first, and follows
+  it across renames: each row has the change (added, modified, renamed, deleted), its `+`/`−` lines and where a
+  rename came from. Select one to see what it changed in the file, in the diff viewer.
+- A folder lists the commits that changed something inside it, with how many files and lines; select one for the
+  files it changed there.
+- Merges are listed where they changed the file themselves (it differs from every parent): compare with each
+  parent, or see only the conflict resolutions.
+- **Show in History** searches History for every name the file had, so you see where its commits sit in the
+  graph, and where other branches changed it too.
+- Pick a file or folder with the finder (⌘P), the **History** button next to a changed file in History, or the
+  ⌘K palette. A link opens the file at that commit on its hosting service.
+- Coming next: blame, tinted by age.
+
 ### Branches
 
 - **Which branches can go?** The Branches view lists every branch once: a local branch together with the remote
@@ -183,9 +199,11 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   repository, a branch or tag, a commit (by hash or by words of its subject) or a file, or to run an action:
   Fetch, Reload, Date/Topo order, First-parent, Topology only, Branches… (the graph's branch picker), the
   Branches view and Settings. A branch or tag selects
-  the commit it points at; Shift+Enter focuses the branch instead. A file searches the history with `path:` (a
-  view of its own arrives with File history & blame). With nothing typed, the palette lists what you picked
+  the commit it points at; Shift+Enter focuses the branch instead. A file opens its history in the Files view;
+  Shift+Enter searches the history with `path:` instead. With nothing typed, the palette lists what you picked
   recently in this repository.
+- **⌘P** (Ctrl+P) finds a file or folder of the commit you're looking at (HEAD, the commit selected in History,
+  or the revision in the Files view) and opens its history.
 - Fully usable from the keyboard; see [Keyboard shortcuts](#keyboard-shortcuts).
 - The URL holds the view: selected commit, graph order, focused branch, search, comparison and open diff. A reload keeps
   your place, and the browser's Back and Forward buttons retrace your exploration
@@ -292,8 +310,8 @@ does your split/unified choice, which browsers store per port.
 
 ### The History view
 
-The left column lists the views. **History**, **Branches** and **Settings** work today; the others show the
-milestone they arrive in. The header shows the repository (click its name to switch), the checked-out branch and flags such as
+The left column lists the views. **History**, **Branches**, **Files** and **Settings** work today; **Stats** shows
+the milestone it arrives in. The header shows the repository (click its name to switch), the checked-out branch and flags such as
 *shallow clone*; on the right, **Go to…** (the palette, ⌘K), when the repository was last fetched, **Fetch** and
 **Refresh**.
 
@@ -318,6 +336,8 @@ milestone they arrive in. The header shows the repository (click its name to swi
    type the path of another one.
 10. **Jump anywhere.** Press ⌘K and type a few letters of a branch, tag, commit, file or repository, or of an
     action such as First-parent.
+11. **Follow a file.** Hover a changed file and click **History**, or press ⌘P and type its name: the Files view
+    lists its commits.
 
 ### The Branches view
 
@@ -328,6 +348,14 @@ for its details and the commands that delete it: **Copy commands** (or **Copy (f
 the default branch doesn't have) puts them on the clipboard. To delete several, tick their boxes (or press Space on
 each): the panel then shows one set of commands for all of them. Click a branch's name, or press Enter, to focus
 it in History.
+
+### The Files view
+
+**Files** in the left column opens the finder: type part of a file's or folder's name and press Enter. On the left,
+the commits that changed it, newest first (j/k step through them); on the right, what the selected commit changed.
+The path above is clickable: each folder in it opens that folder's history. **Show in History** goes to History
+with the file's commits lit up, and a link opens the file on its hosting service. Opened from an older commit, the
+list ends at that commit; **go to HEAD** lists the newest commits again.
 
 ### URL parameters
 
@@ -364,6 +392,17 @@ The Branches view (`/r/<repo-id>/branches`) has its own:
 | `base` | The branch the others are compared with, such as `develop`. Default: the default branch |
 | `pick` | Branches picked for deleting together, separated by spaces |
 
+The Files view (`/r/<repo-id>/files`):
+
+| Parameter | Meaning |
+|---|---|
+| `path` | The file or folder, such as `src/app.ts`. Without it, the view opens the finder |
+| `at` | Full hash of the commit the history goes up to. Default: HEAD (following it as it moves) |
+| `sel` | Selected commit of the history: a full or abbreviated hash. Default: the newest |
+| `parent` | For a merge: compare with parent `2`, `3`, …, or `cc` for its conflict resolutions |
+| `file` | In a folder's history: the file whose diff is open. Default: the first one the commit changed |
+| `ws=1` | Ignore whitespace in the diff |
+
 ## Keyboard shortcuts
 
 **Commit list**
@@ -371,6 +410,7 @@ The Branches view (`/r/<repo-id>/branches`) has its own:
 | Key | Action |
 |---|---|
 | <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Linux and Windows) | Open the palette, on every page |
+| <kbd>⌘</kbd> <kbd>P</kbd> (<kbd>Ctrl</kbd> <kbd>P</kbd>) | Find a file or folder and open its history, on every page of a repository |
 | <kbd>↓</kbd> <kbd>↑</kbd> or <kbd>j</kbd> <kbd>k</kbd> | Next / previous commit |
 | <kbd>PageDown</kbd> <kbd>PageUp</kbd> | 20 commits down / up |
 | <kbd>Home</kbd> <kbd>End</kbd> | Top / bottom of the list |
@@ -399,9 +439,16 @@ In the palette:
 | Key | Action |
 |---|---|
 | <kbd>↓</kbd> <kbd>↑</kbd> | Choose |
-| <kbd>Enter</kbd> | Go there, or run the action |
-| <kbd>Shift</kbd> <kbd>Enter</kbd> | On a branch: focus it instead of only selecting its commit |
+| <kbd>Enter</kbd> | Go there, or run the action; on a file or folder: open its history |
+| <kbd>Shift</kbd> <kbd>Enter</kbd> | On a branch: focus it instead of only selecting its commit. On a file or folder: search History with `path:` |
 | <kbd>Esc</kbd> | Close the palette |
+
+In the Files view:
+
+| Key | Action |
+|---|---|
+| <kbd>j</kbd> <kbd>k</kbd> | Next (older) / previous (newer) commit of the history |
+| <kbd>↓</kbd> <kbd>↑</kbd> <kbd>PageDown</kbd> <kbd>PageUp</kbd> <kbd>Home</kbd> <kbd>End</kbd> | The same, while the list has the focus |
 
 In the Branches view:
 
@@ -450,6 +497,9 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click a search chip | Edit the query there; its ✕ removes that term |
 | Click **Tickets**, then an issue | Search for that Jira issue; click it again to drop it |
 | Click a changed file | Open its diff |
+| Hover a changed file and click **History**, or **History** above a diff | List the file's commits in the Files view |
+| Click a folder in the Files view's path | List the commits that changed something in it |
+| Click **Show in History** in the Files view | Search History for the file's commits, under every name it had |
 | Click **↓ 20**, **↑ 20** or **⋯ N unchanged lines** in a diff | Unfold the context around a change |
 | Click **Fetch** in the header | Fetch every remote; **Stop** ends it |
 | Click a branch or tag in the fetch result | Select the commit it points at now |
@@ -507,8 +557,8 @@ gittree is designed to be safe to point at any repository on your machine.
   as `GIT_DIR` in your shell can't redirect it.
 - In a partial clone (for example `git clone --filter=blob:none`), git would download missing file contents
   whenever a command needs them. gittree turns that off (`GIT_NO_LAZY_FETCH=1`): where contents aren't stored
-  locally, a commit's file list has no line counts or renames, and its diffs say so and name the git command that
-  would download them; `content:` and `regex:` searches say they can't run. This needs git 2.44 or newer; older
+  locally, a commit's file list and a file's history have no line counts or renames, diffs say so and name the
+  git command that would download them, and `content:` and `regex:` searches say they can't run. This needs git 2.44 or newer; older
   git ignores the setting and may still download them. In a bare partial clone, `.mailmap` may not be applied.
 - A test calls every endpoint on every fixture repository, partial clones included, and checks that no file in
   them changed: refs, index, working tree and object store stay byte-for-byte the same.
@@ -666,7 +716,8 @@ src/
   server/      CLI (and its hand-off to a running gittree), Fastify app, security guard, git runner and
                parsers, repository registry (recents, scan roots), settings, routes
   web/         React app: graph layout worker, History view, search, commit details, diff viewer, fetch,
-               repository menu and home page, Settings, Cmd+K palette, Branches view
+               repository menu and home page, Settings, Cmd+K palette and Cmd+P finder, Branches view, Files
+               view
 test/
   fixtures/    builder for the fixture repositories
   graph/       lane-layout snapshots, one per fixture and graph order; the Branches view's counts against git's
@@ -691,7 +742,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
 | ✅ | M4 Repos & fetch | Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh; Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree; the Cmd+K palette |
 | ✅ | M5 Branches | The Branches view: one row per branch with ahead/behind counts, merged and maybe merged (rebased, cherry-picked, squash-merged), upstream state and active/aging/stale (thresholds in Settings), filters and sorting, another base branch, copyable delete commands for one branch or several, links to the hosting service |
-| | M6 File history & blame | File finder, history across renames, blame tinted by age |
+| 🚧 | M6 File history & blame | ✅ The Files view: a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History, links to the hosting service. Next: blame tinted by age, blame before a change, line history, find in file |
 | | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |
 | | M8 Polish | Dark-mode pass, empty and error states, performance budget |
 
