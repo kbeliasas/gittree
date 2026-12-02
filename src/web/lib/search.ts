@@ -46,11 +46,8 @@ export function validateHistorySearch(search: Record<string, unknown>): HistoryS
   if (typeof search.sel === 'string' && HASH.test(search.sel)) result.sel = search.sel;
   if (search.order === 'topo') result.order = 'topo';
   if (typeof search.focus === 'string' && search.focus !== '' && search.focus.length <= 255) result.focus = search.focus;
-  if (search.parent === 'cc') result.parent = 'cc';
-  else if (typeof search.parent === 'string' && /^\d{1,2}$/.test(search.parent)) {
-    const parent = Number(search.parent);
-    if (parent >= 2 && parent <= MAX_PARENTS) result.parent = parent;
-  }
+  const parent = validateParent(search.parent);
+  if (parent !== undefined) result.parent = parent;
   if (typeof search.file === 'string' && search.file !== '' && search.file.length <= 4096) result.file = search.file;
   if (search.ws === '1') result.ws = true;
   if (typeof search.q === 'string' && search.q.trim() !== '') result.q = search.q.slice(0, MAX_QUERY_LENGTH);
@@ -64,6 +61,14 @@ export function validateHistorySearch(search: Record<string, unknown>): HistoryS
   if (search.fp === '1') result.fp = true;
   if (search.topology === '1') result.topology = true;
   return result;
+}
+
+/** A `parent` search param: `cc`, or a parent number from 2 (the first parent is the default, so it isn't written). */
+export function validateParent(value: unknown): Exclude<CompareWith, 1> | undefined {
+  if (value === 'cc') return 'cc';
+  if (typeof value !== 'string' || !/^\d{1,2}$/.test(value)) return undefined;
+  const parent = Number(value);
+  return parent >= 2 && parent <= MAX_PARENTS ? parent : undefined;
 }
 
 /** Plain key=value search params: TanStack's JSON default would turn an all-digit hash into a number. */

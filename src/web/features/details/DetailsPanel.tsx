@@ -25,11 +25,13 @@ interface DetailsPanelProps {
   onFocusRef(ref: GraphRef): void;
   onCompare(compare: CompareWith): void;
   onOpenFile(path: string): void;
+  /** Opens a file's history in the Files view. */
+  onFileHistory(path: string): void;
 }
 
 /** PLAN §8 commit details: message, people, relations, Jira links and the changed files. */
 export function DetailsPanel(props: DetailsPanelProps) {
-  const { repoId, graph, row, compare, details, merged, onSelect, onFocusRef, onCompare, onOpenFile } = props;
+  const { repoId, graph, row, compare, details, merged, onSelect, onFocusRef, onCompare, onOpenFile, onFileHistory } = props;
   const { model, analysis } = graph;
   const commit = model.commits[row];
   const settings = useQuery(settingsQuery()).data;
@@ -159,7 +161,7 @@ export function DetailsPanel(props: DetailsPanelProps) {
             <CompareTabs model={model} lines={analysis.lines} row={row} value={compare} onChange={onCompare} />
           </div>
         )}
-        <ChangedFiles details={details} data={data} compare={compare} onOpenFile={onOpenFile} />
+        <ChangedFiles details={details} data={data} compare={compare} onOpenFile={onOpenFile} onFileHistory={onFileHistory} />
       </section>
 
       <div className="mt-6 space-y-2 border-t border-zinc-200 pt-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
@@ -315,8 +317,9 @@ function ChangedFiles(props: {
   data: CommitDetails | undefined;
   compare: CompareWith;
   onOpenFile(path: string): void;
+  onFileHistory(path: string): void;
 }) {
-  const { details, data, compare, onOpenFile } = props;
+  const { details, data, compare, onOpenFile, onFileHistory } = props;
   if (!data) {
     if (details.error) return <Note>Couldn’t load the changes: {errorMessage(details.error)}</Note>;
     return <Note>Loading…</Note>;
@@ -333,7 +336,7 @@ function ChangedFiles(props: {
           download them.
         </p>
       )}
-      <FileList files={data.compare.files} onOpen={onOpenFile} />
+      <FileList files={data.compare.files} onOpen={onOpenFile} onHistory={onFileHistory} />
     </>
   );
 }

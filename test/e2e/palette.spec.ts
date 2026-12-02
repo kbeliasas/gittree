@@ -9,9 +9,9 @@ import { fixtures, startGittree, type Gittree } from './gittree.ts';
 
 /**
  * PLAN §11 E2E for M4 part 3: the Cmd+K palette. Branches and tags select their commit (Shift+Enter
- * focuses a branch), commits come up by hash or subject, files by name (a `path:` search), and the
- * actions run; recent picks come first. Its own settings folder, with the fixtures as a scan root:
- * the other repositories are a pick away.
+ * focuses a branch), commits come up by hash or subject, files by name (their history in the Files
+ * view; Shift+Enter: a `path:` search), and the actions run; recent picks come first. Its own
+ * settings folder, with the fixtures as a scan root: the other repositories are a pick away.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -109,11 +109,16 @@ test('Commits come up by hash prefix or by the words of their subject', async ()
   await expect(selectedCommit()).toContainText('SHOP-15 Cart model');
 });
 
-test('A file searches the history for the commits that changed it', async () => {
+test('A file opens its history in the Files view; Shift+Enter searches History for it', async () => {
   await search('cart-page');
   const file = group('Files').getByRole('option').first();
-  await expect(file).toHaveText(/^shop-15-cart-page\.md.*notes.*path: search$/);
+  await expect(file).toHaveText(/^shop-15-cart-page\.md.*notes.*file$/);
   await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/files\?path=notes%2Fshop-15-cart-page\.md$/);
+  await expect(page.getByRole('region', { name: 'History' }).getByRole('option')).toHaveCount(1);
+
+  await search('cart-page');
+  await page.keyboard.press('Shift+Enter');
   await expect.poll(() => param('q')).toBe('path:notes/shop-15-cart-page.md');
   await expect(page.getByText('1 match')).toBeVisible();
   await page.goto(page.url().replace(/[?&]q=[^&]*/, '')); // drop the search again

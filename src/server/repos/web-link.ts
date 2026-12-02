@@ -23,7 +23,7 @@ interface Location {
   path: string;
 }
 
-/** Builds the commit- and branch-page templates for a remote URL, or null for local paths and unknown hosts. */
+/** Builds the commit, branch, file and folder page templates for a remote URL, or null for local paths and unknown hosts. */
 export function webLinkFor(remoteUrl: string): HostLinks | null {
   const location = parseRemote(remoteUrl);
   if (!location) return null;
@@ -36,25 +36,54 @@ export function webLinkFor(remoteUrl: string): HostLinks | null {
     // v3/<org>/<project>/<repo>
     const [version, org, project, repoName] = path.split('/');
     if (version !== 'v3' || !org || !project || !repoName) return null;
-    const repoUrl = `https://dev.azure.com/${org}/${project}/_git/${repoName}`;
-    return { host: 'Azure DevOps', commitUrl: `${repoUrl}/commit/{sha}`, branchUrl: `${repoUrl}?version=GB{branch:query}` };
+    return azureDevOps(`https://dev.azure.com/${org}/${project}/_git/${repoName}`);
   }
-  if (path.includes('/_git/')) {
-    return { host: 'Azure DevOps', commitUrl: `${base}/${path}/commit/{sha}`, branchUrl: `${base}/${path}?version=GB{branch:query}` };
+  if (path.includes('/_git/')) return azureDevOps(`${base}/${path}`);
+  const repoUrl = `${base}/${path}`;
+  if (name === 'bitbucket.org') {
+    const src = `${repoUrl}/src/{sha}/{path}`;
+    return { host: 'Bitbucket', commitUrl: `${repoUrl}/commits/{sha}`, branchUrl: `${repoUrl}/branch/{branch}`, fileUrl: src, folderUrl: src };
   }
-  if (name === 'bitbucket.org') return { host: 'Bitbucket', commitUrl: `${base}/${path}/commits/{sha}`, branchUrl: `${base}/${path}/branch/{branch}` };
   if (name.includes('bitbucket')) return bitbucketServer(base, path);
-  if (name.includes('github')) return { host: 'GitHub', commitUrl: `${base}/${path}/commit/{sha}`, branchUrl: `${base}/${path}/tree/{branch}` };
-  if (name.includes('gitlab')) return { host: 'GitLab', commitUrl: `${base}/${path}/-/commit/{sha}`, branchUrl: `${base}/${path}/-/tree/{branch}` };
-  if (name === 'codeberg.org' || name.includes('gitea') || name.includes('forgejo')) {
+  if (name.includes('github')) {
     return {
-      host: name === 'codeberg.org' ? 'Codeberg' : 'Gitea',
-      commitUrl: `${base}/${path}/commit/{sha}`,
-      branchUrl: `${base}/${path}/src/branch/{branch}`,
+      host: 'GitHub',
+      commitUrl: `${repoUrl}/commit/{sha}`,
+      branchUrl: `${repoUrl}/tree/{branch}`,
+      fileUrl: `${repoUrl}/blob/{sha}/{path}`,
+      folderUrl: `${repoUrl}/tree/{sha}/{path}`,
     };
   }
-  if (name === 'git.sr.ht') return { host: 'SourceHut', commitUrl: `${base}/${path}/commit/{sha}`, branchUrl: `${base}/${path}/tree/{branch}` };
+  if (name.includes('gitlab')) {
+    return {
+      host: 'GitLab',
+      commitUrl: `${repoUrl}/-/commit/{sha}`,
+      branchUrl: `${repoUrl}/-/tree/{branch}`,
+      fileUrl: `${repoUrl}/-/blob/{sha}/{path}`,
+      folderUrl: `${repoUrl}/-/tree/{sha}/{path}`,
+    };
+  }
+  if (name === 'codeberg.org' || name.includes('gitea') || name.includes('forgejo')) {
+    const src = `${repoUrl}/src/commit/{sha}/{path}`;
+    return {
+      host: name === 'codeberg.org' ? 'Codeberg' : 'Gitea',
+      commitUrl: `${repoUrl}/commit/{sha}`,
+      branchUrl: `${repoUrl}/src/branch/{branch}`,
+      fileUrl: src,
+      folderUrl: src,
+    };
+  }
+  if (name === 'git.sr.ht') {
+    const item = `${repoUrl}/tree/{sha}/item/{path}`;
+    return { host: 'SourceHut', commitUrl: `${repoUrl}/commit/{sha}`, branchUrl: `${repoUrl}/tree/{branch}`, fileUrl: item, folderUrl: item };
+  }
   return null;
+}
+
+/** Azure DevOps: files and folders are both a `path` query on the repository's page. */
+function azureDevOps(repoUrl: string): HostLinks {
+  const item = `${repoUrl}?path=%2F{path:query}&version=GC{sha}`;
+  return { host: 'Azure DevOps', commitUrl: `${repoUrl}/commit/{sha}`, branchUrl: `${repoUrl}?version=GB{branch:query}`, fileUrl: item, folderUrl: item };
 }
 
 /** Bitbucket Server / Data Center: `scm/<project>/<repo>` (HTTP) or `<project>/<repo>` (SSH). */
@@ -66,7 +95,14 @@ function bitbucketServer(base: string, path: string): HostLinks | null {
   const repoUrl = owner.startsWith('~')
     ? `${base}/users/${owner.slice(1)}/repos/${repoName}`
     : `${base}/projects/${owner.toUpperCase()}/repos/${repoName}`;
-  return { host: 'Bitbucket', commitUrl: `${repoUrl}/commits/{sha}`, branchUrl: `${repoUrl}/browse?at=refs%2Fheads%2F{branch:query}` };
+  const browse = `${repoUrl}/browse/{path}?at={sha}`;
+  return {
+    host: 'Bitbucket',
+    commitUrl: `${repoUrl}/commits/{sha}`,
+    branchUrl: `${repoUrl}/browse?at=refs%2Fheads%2F{branch:query}`,
+    fileUrl: browse,
+    folderUrl: browse,
+  };
 }
 
 function parseRemote(remoteUrl: string): Location | null {

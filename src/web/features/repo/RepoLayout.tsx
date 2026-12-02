@@ -13,10 +13,7 @@ import { StaleBanner } from './StaleBanner.tsx';
 
 const route = getRouteApi('/r/$repoId');
 
-const LATER_VIEWS = [
-  { name: 'Files', milestone: 'M6' },
-  { name: 'Stats', milestone: 'M7' },
-] as const;
+const LATER_VIEWS = [{ name: 'Stats', milestone: 'M7' }] as const;
 
 const NAV_LINK = 'block rounded px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900';
 const NAV_ACTIVE = { className: 'bg-zinc-100 font-medium dark:bg-zinc-900', 'aria-current': 'page' } as const;
@@ -67,6 +64,11 @@ export function RepoLayout() {
             <li>
               <Link to="/r/$repoId/branches" params={{ repoId }} className={NAV_LINK} activeProps={NAV_ACTIVE}>
                 Branches
+              </Link>
+            </li>
+            <li>
+              <Link to="/r/$repoId/files" params={{ repoId }} className={NAV_LINK} activeProps={NAV_ACTIVE}>
+                Files
               </Link>
             </li>
             {LATER_VIEWS.map((view) => (

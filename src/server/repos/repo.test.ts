@@ -85,11 +85,13 @@ describe('readRepoInfo', () => {
     expect(bare.commitCount).toBe(graphSize(repos.branchesOrigin.dir));
   });
 
-  it('links commits and branches to the hosting service of origin, and not to local remotes', async () => {
+  it('links commits, branches, files and folders to the hosting service of origin, and not to local remotes', async () => {
     expect((await info(repos.conflicts.dir)).web).toEqual({
       host: 'GitHub',
       commitUrl: 'https://github.com/example/shop/commit/{sha}',
       branchUrl: 'https://github.com/example/shop/tree/{branch}',
+      fileUrl: 'https://github.com/example/shop/blob/{sha}/{path}',
+      folderUrl: 'https://github.com/example/shop/tree/{sha}/{path}',
       remote: 'origin',
     });
     expect((await info(repos.branches.dir)).web).toBeNull(); // origin is a folder on disk

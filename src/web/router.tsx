@@ -4,6 +4,8 @@ import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect
 import { Centered, ErrorScreen } from './components/Screens.tsx';
 import { BranchesView } from './features/branches/BranchesView.tsx';
 import { validateBranchesSearch } from './features/branches/search.ts';
+import { FilesView } from './features/files/FilesView.tsx';
+import { validateFilesSearch } from './features/files/search.ts';
 import { HistoryView } from './features/history/HistoryView.tsx';
 import { RepoLayout } from './features/repo/RepoLayout.tsx';
 import { CommandPalette } from './features/palette/CommandPalette.tsx';
@@ -76,6 +78,13 @@ const branchesRoute = createRoute({
   component: BranchesView,
 });
 
+const filesRoute = createRoute({
+  getParentRoute: () => repoRoute,
+  path: 'files',
+  validateSearch: validateFilesSearch,
+  component: FilesView,
+});
+
 const repoSettingsRoute = createRoute({
   getParentRoute: () => repoRoute,
   path: 'settings',
@@ -85,7 +94,7 @@ const repoSettingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   settingsRoute,
-  repoRoute.addChildren([repoIndexRoute, historyRoute, branchesRoute, repoSettingsRoute]),
+  repoRoute.addChildren([repoIndexRoute, historyRoute, branchesRoute, filesRoute, repoSettingsRoute]),
 ]);
 
 export const router = createRouter({

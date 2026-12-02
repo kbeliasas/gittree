@@ -9,6 +9,18 @@ export const PALETTE_KEYS = IS_MAC ? '⌘K' : 'Ctrl+K';
  * the end of the line.
  */
 export function isPaletteShortcut(event: KeyboardEvent): boolean {
-  if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey) return false;
+  return isModKey(event, 'k');
+}
+
+/** The file finder's shortcut as shown: ⌘P on a Mac, Ctrl+P elsewhere. */
+export const FINDER_KEYS = IS_MAC ? '⌘P' : 'Ctrl+P';
+
+/** Cmd+P on a Mac, Ctrl+P elsewhere: the file finder instead of printing the page. */
+export function isFinderShortcut(event: KeyboardEvent): boolean {
+  return isModKey(event, 'p');
+}
+
+function isModKey(event: KeyboardEvent, key: string): boolean {
+  if (event.key.toLowerCase() !== key || event.altKey || event.shiftKey) return false;
   return IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }

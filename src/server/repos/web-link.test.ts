@@ -51,7 +51,27 @@ describe('webLinkFor', () => {
     ['https://git.sr.ht/~owner/repo', 'SourceHut', 'https://git.sr.ht/~owner/repo/commit/{sha}', 'https://git.sr.ht/~owner/repo/tree/{branch}'],
     ['http://gitea.lan:3000/owner/repo.git', 'Gitea', 'http://gitea.lan:3000/owner/repo/commit/{sha}', 'http://gitea.lan:3000/owner/repo/src/branch/{branch}'],
   ])('%s → %s', (url, host, commitUrl, branchUrl) => {
-    expect(webLinkFor(url)).toEqual({ host, commitUrl, branchUrl });
+    expect(webLinkFor(url)).toMatchObject({ host, commitUrl, branchUrl });
+  });
+
+  it.each([
+    ['git@github.com:owner/repo.git', 'https://github.com/owner/repo/blob/{sha}/{path}', 'https://github.com/owner/repo/tree/{sha}/{path}'],
+    ['git@gitlab.com:group/sub/repo.git', 'https://gitlab.com/group/sub/repo/-/blob/{sha}/{path}', 'https://gitlab.com/group/sub/repo/-/tree/{sha}/{path}'],
+    ['git@bitbucket.org:team/repo.git', 'https://bitbucket.org/team/repo/src/{sha}/{path}', 'https://bitbucket.org/team/repo/src/{sha}/{path}'],
+    [
+      'https://bitbucket.acme.com/scm/proj/repo.git',
+      'https://bitbucket.acme.com/projects/PROJ/repos/repo/browse/{path}?at={sha}',
+      'https://bitbucket.acme.com/projects/PROJ/repos/repo/browse/{path}?at={sha}',
+    ],
+    [
+      'git@ssh.dev.azure.com:v3/org/project/repo',
+      'https://dev.azure.com/org/project/_git/repo?path=%2F{path:query}&version=GC{sha}',
+      'https://dev.azure.com/org/project/_git/repo?path=%2F{path:query}&version=GC{sha}',
+    ],
+    ['https://codeberg.org/owner/repo.git', 'https://codeberg.org/owner/repo/src/commit/{sha}/{path}', 'https://codeberg.org/owner/repo/src/commit/{sha}/{path}'],
+    ['https://git.sr.ht/~owner/repo', 'https://git.sr.ht/~owner/repo/tree/{sha}/item/{path}', 'https://git.sr.ht/~owner/repo/tree/{sha}/item/{path}'],
+  ])('%s → file and folder pages', (url, fileUrl, folderUrl) => {
+    expect(webLinkFor(url)).toMatchObject({ fileUrl, folderUrl });
   });
 
   it('never puts user names or tokens into the link', () => {

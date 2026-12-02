@@ -52,6 +52,14 @@ const SAMPLES: Record<string, (sample: Sample) => SampleRequest[]> = {
     `/api/repos/${repo.id}/search?kind=regex&value=${encodeURIComponent('[a-z]+')}&flags=i`,
   ],
   'GET /api/repos/:id/tree': ({ repo, head }) => (head ? [`/api/repos/${repo.id}/tree?at=${head}`] : []),
+  // Following renames and counting lines read file contents: partial clones list without them.
+  'GET /api/repos/:id/file-history': ({ repo, head, file }) =>
+    head
+      ? [
+          `/api/repos/${repo.id}/file-history?at=${head}&path=${encodeURIComponent(file ?? 'README.md')}`,
+          ...(file?.includes('/') ? [`/api/repos/${repo.id}/file-history?at=${head}&path=${encodeURIComponent(file.slice(0, file.lastIndexOf('/')))}`] : []),
+        ]
+      : [],
   // Cherry and squash checks read file contents: in partial clones each branch says contents_missing.
   'GET /api/repos/:id/branches/checks': ({ repo }) => [`/api/repos/${repo.id}/branches/checks`],
   'GET /api/repos/:id/commits/:sha': ({ repo, head, merge }) => [
