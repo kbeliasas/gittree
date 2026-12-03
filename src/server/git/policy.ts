@@ -34,6 +34,15 @@ export interface ArgParts {
   revs: readonly string[];
   /** User-influenced paths; they go after `--`. */
   paths: readonly string[];
+  /** `git log -L<start>,<end>:<path>`: the path is user input inside an option, so it is checked here like `paths`. */
+  lineRange?: LineRange;
+}
+
+/** Lines `start` to `end` (1-based, inclusive) of a file, for `git log -L`. */
+export interface LineRange {
+  start: number;
+  end: number;
+  path: string;
 }
 
 const READ_SET: ReadonlySet<string> = new Set(READ_SUBCOMMANDS);
@@ -65,8 +74,20 @@ export function assertAllowed(sub: string, parts: ArgParts, opts: { allowWrite: 
   for (const path of parts.paths) {
     if (path === '' || path.includes('\0')) throw disallowed(`invalid path ${JSON.stringify(path)}`);
   }
+  if (parts.lineRange) assertLineRange(sub, parts.lineRange, parts.paths);
 
   SUBCOMMAND_RULES[sub]?.(parts);
+}
+
+/** `-L<start>,<end>:<path>` for git log only: whole line numbers, and a path git can't read as anything else. */
+function assertLineRange(sub: string, range: LineRange, paths: readonly string[]): void {
+  const { start, end, path } = range;
+  if (sub !== 'log') throw disallowed(`git ${sub} doesn't take a line range`);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+    throw disallowed(`invalid line range ${JSON.stringify(`${start},${end}`)}`);
+  }
+  // git refuses pathspecs next to -L; the path inside it is a plain file name (no pathspec magic).
+  if (path === '' || path.includes('\0') || paths.length > 0) throw disallowed(`invalid line range path ${JSON.stringify(path)}`);
 }
 
 function forbiddenLongOption(arg: string): string | undefined {
@@ -84,6 +105,13 @@ const CONFIG_SAFE_FLAG =
   /^(?:--null|-z|--bool|--int|--path|--bool-or-int|--type=[a-z-]+|--default=.*|--local|--global|--system|--includes|--no-includes|--show-origin|--show-scope|--name-only)$/;
 
 const SYMBOLIC_REF_SAFE_FLAG = /^(?:-q|--quiet|--short|--no-recurse)$/;
+/**
+ * Blame reads one revision's file: no `--contents` (a file from disk or stdin), no `-S` or a non-empty
+ * `--ignore-revs-file` (files from disk); revisions to skip only as full hashes. The empty
+ * `--ignore-revs-file=` drops the files the user's config names.
+ */
+const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const BLAME_SAFE_FLAG = /^(?:--porcelain|--root|-w|-M|-C|--ignore-revs-file=|--ignore-rev=(?:[0-9a-f]{40}|[0-9a-f]{64}))$/;
 const FETCH_SAFE_FLAG = /^(?:--all|--prune|--progress|--quiet|--verbose)$/;
 
 const SUBCOMMAND_RULES: Partial<Record<string, Rule>> = {
@@ -103,6 +131,12 @@ const SUBCOMMAND_RULES: Partial<Record<string, Rule>> = {
     const positionals = [...args.filter((a) => !a.startsWith('-')), ...revs];
     if (flags.some((f) => !SYMBOLIC_REF_SAFE_FLAG.test(f)) || positionals.length !== 1) {
       throw disallowed('git symbolic-ref may only read a single ref');
+    }
+  },
+  // Its revision goes without --end-of-options (runner.ts), so it must be a full hash.
+  blame: ({ args, revs, paths }) => {
+    if (args.some((a) => !BLAME_SAFE_FLAG.test(a)) || revs.length !== 1 || !FULL_HASH.test(revs[0]!) || paths.length !== 1) {
+      throw disallowed('git blame takes one full commit hash and one path, with --porcelain, --root, -w, -M, -C and --ignore-rev=<hash> only');
     }
   },
   // Fixed shape: no remote names, refspecs or --upload-pack style options.

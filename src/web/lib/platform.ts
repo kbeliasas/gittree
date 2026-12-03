@@ -20,6 +20,21 @@ export function isFinderShortcut(event: KeyboardEvent): boolean {
   return isModKey(event, 'p');
 }
 
+/** Find in file, as shown: ⌘F on a Mac, Ctrl+F elsewhere. */
+export const FIND_KEYS = IS_MAC ? '⌘F' : 'Ctrl+F';
+
+/** Cmd+F / Ctrl+F: find in the blamed file (the browser's own find can't see virtualized lines). */
+export function isFindShortcut(event: KeyboardEvent): boolean {
+  return isModKey(event, 'f');
+}
+
+/** The next (or, with Shift, previous) match: Cmd+G / Ctrl+G, or F3. */
+export function isFindNextShortcut(event: KeyboardEvent): boolean {
+  if (event.key === 'F3') return true;
+  if (event.key.toLowerCase() !== 'g' || event.altKey) return false;
+  return IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
 function isModKey(event: KeyboardEvent, key: string): boolean {
   if (event.key.toLowerCase() !== key || event.altKey || event.shiftKey) return false;
   return IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;

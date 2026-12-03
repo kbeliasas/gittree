@@ -8,11 +8,11 @@ import type { GitRunner } from './runner.ts';
  *
  * - Diffs first fetch everything they need in one batch. Failing that, git says it couldn't fetch
  *   from the promisor remote, which happens only in a partial clone.
- * - Other reads (a combined `--cc` diff, …) just can't read the object. Outside a partial clone,
- *   that means the repository is damaged.
+ * - Other reads (a combined `--cc` diff, blame, …) just can't read the object. Outside a partial
+ *   clone, that means the repository is damaged.
  */
 const COULD_NOT_FETCH = /^fatal: could not fetch [0-9a-f]{40,64} from promisor remote\r?$/m;
-const UNABLE_TO_READ = /^fatal: unable to read [0-9a-f]{40,64}\r?$/m;
+const UNABLE_TO_READ = /^fatal: (?:unable to read [0-9a-f]{40,64}|Cannot read blob [0-9a-f]{40,64} for path .*)\r?$/m;
 
 /** Whether `error` is git failing over an object that the partial clone at `cwd` doesn't store locally. */
 export async function isMissingObjectError(git: GitRunner, cwd: string, error: unknown, signal?: AbortSignal): Promise<boolean> {

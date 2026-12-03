@@ -74,6 +74,22 @@ describe('webLinkFor', () => {
     expect(webLinkFor(url)).toMatchObject({ fileUrl, folderUrl });
   });
 
+  it.each([
+    ['git@github.com:owner/repo.git', '?plain=1#L{start}', '?plain=1#L{start}-L{end}'],
+    ['git@gitlab.com:group/sub/repo.git', '?plain=1#L{start}', '?plain=1#L{start}-{end}'],
+    ['git@bitbucket.org:team/repo.git', '#lines-{start}', '#lines-{start}:{end}'],
+    ['https://bitbucket.acme.com/scm/proj/repo.git', '#{start}', '#{start}-{end}'],
+    [
+      'git@ssh.dev.azure.com:v3/org/project/repo',
+      '&line={start}&lineEnd={after}&lineStartColumn=1&lineEndColumn=1&lineStyle=plain&_a=contents',
+      '&line={start}&lineEnd={after}&lineStartColumn=1&lineEndColumn=1&lineStyle=plain&_a=contents',
+    ],
+    ['https://codeberg.org/owner/repo.git', '#L{start}', '#L{start}-L{end}'],
+    ['https://git.sr.ht/~owner/repo', '#L{start}', '#L{start}'],
+  ])('%s → line anchors', (url, lineAnchor, rangeAnchor) => {
+    expect(webLinkFor(url)).toMatchObject({ lineAnchor, rangeAnchor });
+  });
+
   it('never puts user names or tokens into the link', () => {
     expect(webLinkFor('https://jane:ghp_secret@github.com/owner/repo.git')?.commitUrl).toBe('https://github.com/owner/repo/commit/{sha}');
   });

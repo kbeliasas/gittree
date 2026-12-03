@@ -11,6 +11,8 @@ const github: WebLink = {
   branchUrl: 'https://github.com/o/r/tree/{branch}',
   fileUrl: 'https://github.com/o/r/blob/{sha}/{path}',
   folderUrl: 'https://github.com/o/r/tree/{sha}/{path}',
+  lineAnchor: '?plain=1#L{start}',
+  rangeAnchor: '?plain=1#L{start}-L{end}',
   remote: 'origin',
 };
 
@@ -34,6 +36,12 @@ describe('webUrlFor', () => {
     expect(webUrlFor(github, SHA, 'src/api', true)).toBe(`https://github.com/o/r/tree/${SHA}/src/api`);
     const azure = { ...github, fileUrl: 'https://dev.azure.com/o/p/_git/r?path=%2F{path:query}&version=GC{sha}' };
     expect(webUrlFor(azure, SHA, 'src/a b.ts', false)).toBe(`https://dev.azure.com/o/p/_git/r?path=%2Fsrc%2Fa%20b.ts&version=GC${SHA}`);
+  });
+
+  it('points at picked lines, for files only', () => {
+    expect(webUrlFor(github, SHA, 'src/a.ts', false, { start: 3, end: 9 })).toBe(`https://github.com/o/r/blob/${SHA}/src/a.ts?plain=1#L3-L9`);
+    expect(webUrlFor(github, SHA, 'src/a.ts', false, { start: 3, end: 3 })).toBe(`https://github.com/o/r/blob/${SHA}/src/a.ts?plain=1#L3`);
+    expect(webUrlFor(github, SHA, 'src', true, { start: 3, end: 9 })).toBe(`https://github.com/o/r/tree/${SHA}/src`);
   });
 });
 

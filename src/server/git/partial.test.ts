@@ -32,6 +32,10 @@ describe('isMissingObjectError', () => {
     expect(await isMissingObjectError(git, partial.dir, unreadable)).toBe(true);
     expect(await isMissingObjectError(git, partialBare.dir, unreadable)).toBe(true);
     expect(await isMissingObjectError(git, conflicts.dir, unreadable)).toBe(false); // a damaged repository
+    // git blame's wording.
+    const blob = failed(`fatal: Cannot read blob ${OID} for path src/retry.ts\n`);
+    expect(await isMissingObjectError(git, partial.dir, blob)).toBe(true);
+    expect(await isMissingObjectError(git, conflicts.dir, blob)).toBe(false);
   });
 
   it('ignores other failures, the warning on its own and errors that are not git failures', async () => {

@@ -1,11 +1,16 @@
 import type { FileHistoryPayload, WebLink } from '../../../shared/api.ts';
 import { pathTerm } from '../palette/terms.ts';
+import { lineAnchor, type LineSpan } from './lines.ts';
 
-/** The page of a file or folder at a commit on the hosting service (PLAN §8: links only, no API calls). */
-export function webUrlFor(web: WebLink, sha: string, path: string, folder: boolean): string {
+/**
+ * The page of a file or folder at a commit on the hosting service (PLAN §8: links only, no API
+ * calls), pointing at `lines` when given (a file's only).
+ */
+export function webUrlFor(web: WebLink, sha: string, path: string, folder: boolean, lines?: LineSpan | null): string {
   const template = folder ? web.folderUrl : web.fileUrl;
   const parts = path.split('/').map(encodeURIComponent).join('/');
-  return template.replaceAll('{sha}', sha).replaceAll('{path:query}', encodeURIComponent(path)).replaceAll('{path}', parts);
+  const url = template.replaceAll('{sha}', sha).replaceAll('{path:query}', encodeURIComponent(path)).replaceAll('{path}', parts);
+  return lines && !folder ? url + lineAnchor(web, lines) : url;
 }
 
 /** Every name the file had in its listed history, newest first; a folder is just itself. */

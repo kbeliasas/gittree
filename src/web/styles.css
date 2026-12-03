@@ -17,6 +17,13 @@
     --lane-7: #dc2626; /* red */
     --lane-8: #65a30d; /* lime */
     --lane-9: #c026d3; /* fuchsia */
+
+    /* Blame's age tint (src/web/features/files/tint.ts): the newest lines' color fading into the oldest's. */
+    --age-new: #ea580c; /* orange-600 */
+    --age-old: #d4d4d8; /* zinc-300 */
+    /* Lines picked, traced or jumped to. */
+    --line-mark: #fef3c7; /* amber-100 */
+    --line-mark-edge: #f59e0b; /* amber-500 */
   }
 
   @media (prefers-color-scheme: dark) {
@@ -34,6 +41,11 @@
       --lane-7: #f87171;
       --lane-8: #a3e635;
       --lane-9: #e879f9;
+
+      --age-new: #fb923c; /* orange-400 */
+      --age-old: #3f3f46; /* zinc-700 */
+      --line-mark: #422006; /* amber-950 */
+      --line-mark-edge: #d97706; /* amber-600 */
     }
   }
 
@@ -50,5 +62,31 @@
 @media (prefers-color-scheme: dark) {
   .tok {
     color: var(--td);
+  }
+}
+
+/* A picked or traced line: a wash and an edge that show through a diff line's own background. */
+.line-mark {
+  background-image: linear-gradient(var(--line-mark), var(--line-mark));
+  box-shadow: inset 3px 0 0 var(--line-mark-edge);
+}
+
+/* Find in file: every match, and the current one. */
+mark.find {
+  border-radius: 2px;
+  background: #fde68a; /* amber-200 */
+  color: inherit;
+}
+mark.find-current {
+  background: #f59e0b; /* amber-500 */
+  outline: 1px solid #b45309;
+}
+@media (prefers-color-scheme: dark) {
+  mark.find {
+    background: #78350f; /* amber-900 */
+  }
+  mark.find-current {
+    background: #b45309; /* amber-700 */
+    outline-color: #fbbf24;
   }
 }

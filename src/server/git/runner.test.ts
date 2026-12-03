@@ -145,6 +145,55 @@ describe('allowlist', () => {
     if (allowed) expect(check).not.toThrow();
     else await expectGitError(check, 'GIT_DISALLOWED');
   });
+
+  const HASH = 'a'.repeat(40);
+  it.each([
+    [['--porcelain', '--root', '-w', '-M', '-C', '--ignore-revs-file=', `--ignore-rev=${HASH}`], true],
+    [['--porcelain'], true],
+    [['--contents=/etc/passwd'], false],
+    [['--contents', '-'], false],
+    [['-S', '/tmp/revs'], false],
+    [['--ignore-revs-file=/tmp/revs'], false],
+    [['--ignore-revs-file', '/tmp/revs'], false],
+    [['--ignore-rev=HEAD~1'], false],
+    [['--ignore-rev', HASH], false],
+    [['--reverse'], false],
+  ] as const)('blame %j allowed: %s', async (args, allowed) => {
+    const check = () => assertAllowed('blame', parts([...args], [HASH], ['src/a.ts']), { allowWrite: false });
+    if (allowed) expect(check).not.toThrow();
+    else await expectGitError(check, 'GIT_DISALLOWED');
+  });
+
+  it('blames one full commit hash and one path', async () => {
+    const blame = (revs: string[], paths: string[]) => () => assertAllowed('blame', parts(['--porcelain'], revs, paths), { allowWrite: false });
+    expect(blame([HASH], ['a.ts'])).not.toThrow();
+    await expectGitError(blame([], ['a.ts']), 'GIT_DISALLOWED');
+    await expectGitError(blame([HASH, HASH], ['a.ts']), 'GIT_DISALLOWED');
+    await expectGitError(blame(['main'], ['a.ts']), 'GIT_DISALLOWED');
+    await expectGitError(blame([HASH.slice(0, 12)], ['a.ts']), 'GIT_DISALLOWED');
+    await expectGitError(blame([HASH], ['a.ts', 'b.ts']), 'GIT_DISALLOWED');
+  });
+
+  it('gives blame its revision without --end-of-options, which would hide the -- before the path', () => {
+    expect(buildArgs('blame', { args: ['--porcelain'], revs: [HASH], paths: ['-a.ts'] }).slice(-5)).toEqual(['blame', '--porcelain', HASH, '--', '-a.ts']);
+  });
+
+  it.each([
+    ['log', { start: 1, end: 3, path: 'src/a b.ts' }, [], true],
+    ['log', { start: 2, end: 2, path: '-dash:colon.ts' }, [], true],
+    ['diff', { start: 1, end: 3, path: 'a.ts' }, [], false],
+    ['blame', { start: 1, end: 3, path: 'a.ts' }, [], false],
+    ['log', { start: 0, end: 3, path: 'a.ts' }, [], false],
+    ['log', { start: 3, end: 2, path: 'a.ts' }, [], false],
+    ['log', { start: 1.5, end: 2, path: 'a.ts' }, [], false],
+    ['log', { start: 1, end: 2, path: '' }, [], false],
+    ['log', { start: 1, end: 2, path: 'a\0b' }, [], false],
+    ['log', { start: 1, end: 2, path: 'a.ts' }, ['a.ts'], false],
+  ] as const)('%s with line range %j and paths %j allowed: %s', async (sub, lineRange, paths, allowed) => {
+    const check = () => assertAllowed(sub, { ...parts([], ['main'], [...paths]), lineRange }, { allowWrite: false });
+    if (allowed) expect(check).not.toThrow();
+    else await expectGitError(check, 'GIT_DISALLOWED');
+  });
 });
 
 describe('fetchEnv', () => {
@@ -165,6 +214,11 @@ describe('buildArgs', () => {
     const argv = buildArgs('log', { args: ['--format=%H'], revs: ['main'], paths: ['src'] });
     expect(argv.slice(-6)).toEqual(['log', '--format=%H', '--end-of-options', 'main', '--', 'src']);
     expect(argv.slice(0, 2)).toEqual(['-c', 'core.quotepath=off']);
+  });
+
+  it('puts a line range right after gittree’s own options, as one argument', () => {
+    const argv = buildArgs('log', { args: ['--format=%H'], revs: ['main'], lineRange: { start: 3, end: 9, path: 'src/a b.ts' } });
+    expect(argv.slice(-5)).toEqual(['log', '--format=%H', '-L3,9:src/a b.ts', '--end-of-options', 'main']);
   });
 
   it('adds --end-of-options only when there are revisions, and -- only when asked', () => {

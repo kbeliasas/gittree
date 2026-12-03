@@ -5,7 +5,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { FETCH_TIMEOUT_SECONDS } from '../../shared/api.ts';
 import { BASE_CONFIG, FETCH_CONFIG, fetchEnv, gitEnv } from './env.ts';
 import { GitError } from './errors.ts';
-import { assertAllowed, type ArgParts, type ReadSubcommand, type Subcommand } from './policy.ts';
+import { assertAllowed, type ArgParts, type LineRange, type ReadSubcommand, type Subcommand } from './policy.ts';
 
 export interface GitRequest {
   /** Directory to run in: a work tree (or any folder inside it) or a bare repository. */
@@ -16,6 +16,8 @@ export interface GitRequest {
   revs?: readonly string[];
   /** User-influenced paths, placed after `--`. Pass `[]` for a bare `--`. */
   paths?: readonly string[];
+  /** `git log` only: `-L<start>,<end>:<path>`, after `args`. Checked like `paths`; no `paths` next to it. */
+  lineRange?: LineRange;
   /** Written to stdin (e.g. for `cat-file --batch`). Without it, stdin is closed. */
   input?: string | Buffer;
   signal?: AbortSignal;
@@ -139,16 +141,18 @@ interface ExecOptions {
 /** Validates a request and builds git's full argument list. Exported for tests. */
 export function buildArgs(
   sub: Subcommand,
-  req: Pick<GitRequest, 'args' | 'revs' | 'paths'>,
+  req: Pick<GitRequest, 'args' | 'revs' | 'paths' | 'lineRange'>,
   opts: { allowWrite: boolean; config?: readonly string[] } = { allowWrite: false },
 ): string[] {
-  const parts: ArgParts = { args: req.args ?? [], revs: req.revs ?? [], paths: req.paths ?? [] };
+  const parts: ArgParts = { args: req.args ?? [], revs: req.revs ?? [], paths: req.paths ?? [], lineRange: req.lineRange };
   assertAllowed(sub, parts, opts);
   const config = [...BASE_CONFIG, ...(opts.config ?? [])];
   if (config.some((c) => c.includes('\0'))) throw new GitError('GIT_DISALLOWED', 'config values must not contain NUL bytes');
   const argv = [...config.flatMap((c) => ['-c', c]), sub, ...parts.args];
-  // Only when there are revisions: some commands (rev-parse) echo a trailing --end-of-options.
-  if (parts.revs.length > 0) argv.push('--end-of-options', ...parts.revs);
+  if (parts.lineRange) argv.push(`-L${parts.lineRange.start},${parts.lineRange.end}:${parts.lineRange.path}`);
+  // Only when there are revisions: some commands (rev-parse) echo a trailing --end-of-options. Blame
+  // finds `--` itself, which --end-of-options would hide from it; its revision is a full hash (policy.ts).
+  if (parts.revs.length > 0) argv.push(...(sub === 'blame' ? [] : ['--end-of-options']), ...parts.revs);
   if (req.paths !== undefined) argv.push('--', ...parts.paths);
   return argv;
 }

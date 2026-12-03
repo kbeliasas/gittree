@@ -22,6 +22,9 @@ export const BASE_CONFIG: readonly string[] = [
   'i18n.logOutputEncoding=UTF-8',
   'diff.noprefix=false',
   'diff.mnemonicPrefix=false',
+  // Porcelain blame says which lines it passed over a skipped commit (`ignored`) or couldn't (`unblamable`).
+  'blame.markIgnoredLines=true',
+  'blame.markUnblamableLines=true',
 ];
 
 /**

@@ -42,7 +42,15 @@ export function webLinkFor(remoteUrl: string): HostLinks | null {
   const repoUrl = `${base}/${path}`;
   if (name === 'bitbucket.org') {
     const src = `${repoUrl}/src/{sha}/{path}`;
-    return { host: 'Bitbucket', commitUrl: `${repoUrl}/commits/{sha}`, branchUrl: `${repoUrl}/branch/{branch}`, fileUrl: src, folderUrl: src };
+    return {
+      host: 'Bitbucket',
+      commitUrl: `${repoUrl}/commits/{sha}`,
+      branchUrl: `${repoUrl}/branch/{branch}`,
+      fileUrl: src,
+      folderUrl: src,
+      lineAnchor: '#lines-{start}',
+      rangeAnchor: '#lines-{start}:{end}',
+    };
   }
   if (name.includes('bitbucket')) return bitbucketServer(base, path);
   if (name.includes('github')) {
@@ -52,6 +60,9 @@ export function webLinkFor(remoteUrl: string): HostLinks | null {
       branchUrl: `${repoUrl}/tree/{branch}`,
       fileUrl: `${repoUrl}/blob/{sha}/{path}`,
       folderUrl: `${repoUrl}/tree/{sha}/{path}`,
+      // plain=1: rendered files (Markdown, …) show their source, which has the line anchors.
+      lineAnchor: '?plain=1#L{start}',
+      rangeAnchor: '?plain=1#L{start}-L{end}',
     };
   }
   if (name.includes('gitlab')) {
@@ -61,6 +72,8 @@ export function webLinkFor(remoteUrl: string): HostLinks | null {
       branchUrl: `${repoUrl}/-/tree/{branch}`,
       fileUrl: `${repoUrl}/-/blob/{sha}/{path}`,
       folderUrl: `${repoUrl}/-/tree/{sha}/{path}`,
+      lineAnchor: '?plain=1#L{start}',
+      rangeAnchor: '?plain=1#L{start}-{end}',
     };
   }
   if (name === 'codeberg.org' || name.includes('gitea') || name.includes('forgejo')) {
@@ -71,11 +84,22 @@ export function webLinkFor(remoteUrl: string): HostLinks | null {
       branchUrl: `${repoUrl}/src/branch/{branch}`,
       fileUrl: src,
       folderUrl: src,
+      lineAnchor: '#L{start}',
+      rangeAnchor: '#L{start}-L{end}',
     };
   }
   if (name === 'git.sr.ht') {
     const item = `${repoUrl}/tree/{sha}/item/{path}`;
-    return { host: 'SourceHut', commitUrl: `${repoUrl}/commit/{sha}`, branchUrl: `${repoUrl}/tree/{branch}`, fileUrl: item, folderUrl: item };
+    return {
+      host: 'SourceHut',
+      commitUrl: `${repoUrl}/commit/{sha}`,
+      branchUrl: `${repoUrl}/tree/{branch}`,
+      fileUrl: item,
+      folderUrl: item,
+      // Single lines only: a range points at its first line.
+      lineAnchor: '#L{start}',
+      rangeAnchor: '#L{start}',
+    };
   }
   return null;
 }
@@ -83,7 +107,17 @@ export function webLinkFor(remoteUrl: string): HostLinks | null {
 /** Azure DevOps: files and folders are both a `path` query on the repository's page. */
 function azureDevOps(repoUrl: string): HostLinks {
   const item = `${repoUrl}?path=%2F{path:query}&version=GC{sha}`;
-  return { host: 'Azure DevOps', commitUrl: `${repoUrl}/commit/{sha}`, branchUrl: `${repoUrl}?version=GB{branch:query}`, fileUrl: item, folderUrl: item };
+  // As Azure DevOps selects lines itself: from the first line's start to the start of the line after the last.
+  const select = (end: string) => `&line={start}&lineEnd=${end}&lineStartColumn=1&lineEndColumn=1&lineStyle=plain&_a=contents`;
+  return {
+    host: 'Azure DevOps',
+    commitUrl: `${repoUrl}/commit/{sha}`,
+    branchUrl: `${repoUrl}?version=GB{branch:query}`,
+    fileUrl: item,
+    folderUrl: item,
+    lineAnchor: select('{after}'),
+    rangeAnchor: select('{after}'),
+  };
 }
 
 /** Bitbucket Server / Data Center: `scm/<project>/<repo>` (HTTP) or `<project>/<repo>` (SSH). */
@@ -102,6 +136,8 @@ function bitbucketServer(base: string, path: string): HostLinks | null {
     branchUrl: `${repoUrl}/browse?at=refs%2Fheads%2F{branch:query}`,
     fileUrl: browse,
     folderUrl: browse,
+    lineAnchor: '#{start}',
+    rangeAnchor: '#{start}-{end}',
   };
 }
 
