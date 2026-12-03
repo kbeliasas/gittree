@@ -92,6 +92,8 @@ describe('readRepoInfo', () => {
       branchUrl: 'https://github.com/example/shop/tree/{branch}',
       fileUrl: 'https://github.com/example/shop/blob/{sha}/{path}',
       folderUrl: 'https://github.com/example/shop/tree/{sha}/{path}',
+      lineAnchor: '?plain=1#L{start}',
+      rangeAnchor: '?plain=1#L{start}-L{end}',
       remote: 'origin',
     });
     expect((await info(repos.branches.dir)).web).toBeNull(); // origin is a folder on disk

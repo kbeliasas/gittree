@@ -92,7 +92,7 @@ function commitNotFound(sha: string): HttpError {
  * never lets git download them, see git/partial.ts) into a 409 that says so. `what` names the
  * missing contents; `download` is a git command that would download them.
  */
-async function needingContents<T>(
+export async function needingContents<T>(
   git: GitRunner,
   repo: Repo,
   work: Promise<T>,
@@ -104,13 +104,18 @@ async function needingContents<T>(
     return await work;
   } catch (error) {
     if (!(await isMissingObjectError(git, repo.path, error, signal))) throw error;
-    throw new HttpError(
-      409,
-      'objects_missing',
-      `This repository is a partial clone, and ${what} aren't stored locally. gittree doesn't download ` +
-        `missing objects. To download them, run this in the repository: ${download}`,
-    );
+    throw objectsMissing(what, download);
   }
+}
+
+/** The 409 for contents a partial clone doesn't store locally; see needingContents. */
+export function objectsMissing(what: string, download: string): HttpError {
+  return new HttpError(
+    409,
+    'objects_missing',
+    `This repository is a partial clone, and ${what} aren't stored locally. gittree doesn't download ` +
+      `missing objects. To download them, run this in the repository: ${download}`,
+  );
 }
 
 /** A command that makes git download what a diff against `parent` (null: root commit or `--cc`) needs. */

@@ -24,6 +24,8 @@ interface Sample {
   head: string | null;
   file: string | null;
   merge: string | null;
+  /** A text file HEAD added or changed that has lines, for blame and line history. */
+  text: string | null;
 }
 
 /** A GET by its URL, or another method with a JSON body. */
@@ -66,6 +68,16 @@ const SAMPLES: Record<string, (sample: Sample) => SampleRequest[]> = {
     ...(head ? [`/api/repos/${repo.id}/commits/${head}`] : []),
     ...(merge ? [`/api/repos/${repo.id}/commits/${merge}?parent=2`, `/api/repos/${repo.id}/commits/${merge}?parent=cc`] : []),
   ],
+  // Blame and line history read older versions of the file: partial clones answer 409 objects_missing.
+  'GET /api/repos/:id/blame': ({ repo, head, text }) =>
+    head && text
+      ? [
+          `/api/repos/${repo.id}/blame?at=${head}&path=${encodeURIComponent(text)}`,
+          `/api/repos/${repo.id}/blame?at=${head}&path=${encodeURIComponent(text)}&ws=1&moves=1&skip=0`,
+        ]
+      : [],
+  'GET /api/repos/:id/line-history': ({ repo, head, text }) =>
+    head && text ? [`/api/repos/${repo.id}/line-history?at=${head}&path=${encodeURIComponent(text)}&start=1&end=1`] : [],
   'GET /api/repos/:id/diff': ({ repo, head, file }) =>
     head && file
       ? [`/api/repos/${repo.id}/diff?sha=${head}&path=${encodeURIComponent(file)}`, `/api/repos/${repo.id}/diff?sha=${head}&path=${encodeURIComponent(file)}&ws=1`]
@@ -107,7 +119,7 @@ beforeAll(async () => {
     }
     const file = head ? (git('diff-tree', '-r', '-z', '--name-only', '--no-commit-id', '--root', head).split('\0')[0] ?? null) : null;
     const merge = git('rev-list', '-n1', '--min-parents=2', '--all') || null;
-    return { repo, head, file: file || null, merge };
+    return { repo, head, file: file || null, merge, text: head ? textFile(git, head) : null };
   });
 });
 afterAll(() => t.app.close());
@@ -140,8 +152,30 @@ describe('read-only guarantee', () => {
     expect(changes(before, snapshot(fixtures.root)), 'files written under the fixtures root').toEqual([]);
     // Some requests did need contents the partial clones lack, and git didn't download them.
     if (NO_LAZY_FETCH_SUPPORTED) expect(missing, 'requests answered 409 objects_missing').not.toEqual([]);
-  });
+  }, 60_000); // every route on every fixture, while the other test files run too
 });
+
+/**
+ * A regular, non-empty text file that `head` added or changed (numstat counts its lines). In a
+ * partial clone, which can't count lines, any regular file: the routes answer 409 there anyway.
+ */
+function textFile(git: (...args: string[]) => string, head: string): string | null {
+  const changes = ['diff-tree', '-r', '-z', '--no-commit-id', '--root', '--no-renames', '--diff-filter=AM', head];
+  let records: string[];
+  try {
+    records = git(...changes, '--numstat').split('\0');
+  } catch {
+    const raw = git(...changes).split('\0');
+    for (let i = 0; i + 1 < raw.length; i += 2) if (/^:\d+ 100(?:644|755) /.test(raw[i]!)) return raw[i + 1]!;
+    return null;
+  }
+  for (const record of records) {
+    const match = /^(\d+)\t\d+\t([\s\S]+)$/.exec(record);
+    if (!match || match[1] === '0') continue;
+    if (/^100(?:644|755) /.test(git('ls-tree', head, '--', match[2]!))) return match[2]!;
+  }
+  return null;
+}
 
 /** Content hash of every file, symlink target and directory under `root`. */
 function snapshot(root: string): Map<string, string> {

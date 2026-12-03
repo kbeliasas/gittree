@@ -139,6 +139,12 @@ export const WebLink = z.object({
    */
   fileUrl: z.string(),
   folderUrl: z.string(),
+  /**
+   * Appended to a fileUrl to point at one line (`lineAnchor`) or a range (`rangeAnchor`): `{start}`
+   * and `{end}` stand for the first and last line, `{after}` for the line after the last.
+   */
+  lineAnchor: z.string(),
+  rangeAnchor: z.string(),
   /** The remote whose URL the links come from: its branches are the ones on that host. */
   remote: z.string(),
 });
@@ -649,3 +655,122 @@ export const FileHistoryPayload = z.object({
   truncated: z.literal(true).optional(),
 });
 export type FileHistoryPayload = z.infer<typeof FileHistoryPayload>;
+
+// ---------------------------------------------------------------------------
+// Blame and line history (PLAN §8 "File history & blame", M6 part 2)
+
+/** Bigger files aren't blamed: git would take long, and the result would say little. */
+export const MAX_BLAME_BYTES = 4 * 1024 * 1024;
+
+export const BlameQuery = z.object({
+  path: RepoPath,
+  /** The commit whose version of the file is blamed. */
+  at: Sha,
+  /** `1`: whitespace-only changes don't count (`git blame -w`). */
+  ws: z.enum(['0', '1']).default('0'),
+  /** `1`: lines moved within the file, or copied from files the same commit changed, keep their commit (`-M -C`). */
+  moves: z.enum(['0', '1']).default('0'),
+  /** `0`: don't skip the commits that `.git-blame-ignore-revs` lists (skipped by default, the user's pick). */
+  skip: z.enum(['0', '1']).default('1'),
+});
+export type BlameQuery = z.infer<typeof BlameQuery>;
+
+/** A commit that some lines are blamed on. */
+export const BlameCommit = z.object({
+  /** After `.mailmap`. */
+  author: z.object({ name: z.string(), email: z.string() }),
+  /** Unix seconds. */
+  authorTime: z.number().int(),
+  summary: z.string(),
+  /** A shallow clone's boundary: the lines may be older than this commit. */
+  boundary: z.literal(true).optional(),
+});
+export type BlameCommit = z.infer<typeof BlameCommit>;
+
+/** Consecutive lines that git blames on one commit (a porcelain group). */
+export const BlameChunk = z.object({
+  sha: Sha,
+  /** The first line, 1-based, in the blamed version. */
+  line: z.number().int().positive(),
+  count: z.number().int().positive(),
+  /** Where the lines are in that commit's version of the file, 1-based. */
+  sourceLine: z.number().int().positive(),
+  /** The file's name in that commit; with `moves`, possibly another file the lines were copied from. */
+  path: z.string(),
+  /** The parent the lines' file is compared with, and its name there: where "blame before this change" goes. Absent where the file was added. */
+  previous: z.object({ sha: Sha, path: z.string() }).optional(),
+  /** git blamed the lines past a commit that `.git-blame-ignore-revs` lists. */
+  ignored: z.literal(true).optional(),
+  /** A listed commit added the lines, so git couldn't pass them further back. */
+  unblamable: z.literal(true).optional(),
+});
+export type BlameChunk = z.infer<typeof BlameChunk>;
+
+export const BlamePayload = z.object({
+  at: Sha,
+  path: z.string(),
+  /** The file's lines, without line ends. */
+  lines: z.array(z.string()),
+  /** In line order, covering every line. */
+  chunks: z.array(BlameChunk),
+  /** By full hash: every commit the chunks name. */
+  commits: z.record(z.string(), BlameCommit),
+  /** Unix seconds: the repository's first commit as far as `at` reaches, the old end of the age tint (the user's pick). */
+  since: z.number().int(),
+  /** `.git-blame-ignore-revs` at `at`, when it has one: how many commits it lists, and how many of those are in the repository. */
+  ignoreRevs: z.object({ listed: z.number().int().nonnegative(), found: z.number().int().nonnegative() }).optional(),
+  /** Binary contents: no lines. */
+  binary: z.literal(true).optional(),
+});
+export type BlamePayload = z.infer<typeof BlamePayload>;
+
+/** Line history traces at most this many lines at once (each commit's patch holds them all). */
+export const MAX_TRACED_LINES = 1_000;
+/** The newest commits that changed the lines are listed, up to this many. */
+export const LINE_HISTORY_LIMIT = 500;
+
+export const LineHistoryQuery = z
+  .object({
+    path: RepoPath,
+    /** The commit whose version the line numbers refer to; the history goes up to it. */
+    at: Sha,
+    start: z.coerce.number().int().min(1),
+    end: z.coerce.number().int().min(1),
+  })
+  .refine((query) => query.end >= query.start, { message: 'end must not be before start', path: ['end'] })
+  .refine((query) => query.end - query.start < MAX_TRACED_LINES, { message: `at most ${MAX_TRACED_LINES} lines at once`, path: ['end'] });
+export type LineHistoryQuery = z.infer<typeof LineHistoryQuery>;
+
+/** One commit that changed the traced lines (`git log -L`), and how. */
+export const LineHistoryCommit = z.object({
+  sha: Sha,
+  parents: z.array(Sha),
+  author: z.object({ name: z.string(), email: z.string() }),
+  authorTime: z.number().int(),
+  subject: z.string(),
+  /** The file's name in this commit (git follows renames). */
+  path: z.string(),
+  /** The name before, where this commit renamed the file. */
+  oldPath: z.string().optional(),
+  /** `added` where the lines' file was created; absent for merges, whose change git doesn't show. */
+  status: FileStatus.optional(),
+  /** Where the traced lines are in this commit's version, 1-based; null where git shows no patch (merges). */
+  range: z.object({ start: z.number().int().positive(), end: z.number().int().nonnegative() }).nullable(),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  /** The commit's change to the traced lines, all of them as context; empty for merges. */
+  hunks: z.array(DiffHunk),
+});
+export type LineHistoryCommit = z.infer<typeof LineHistoryCommit>;
+
+export const LineHistoryPayload = z.object({
+  at: Sha,
+  path: z.string(),
+  start: z.number().int().positive(),
+  end: z.number().int().positive(),
+  /** Newest first. */
+  commits: z.array(LineHistoryCommit),
+  /** More than LINE_HISTORY_LIMIT commits changed the lines; the oldest aren't listed. */
+  truncated: z.literal(true).optional(),
+});
+export type LineHistoryPayload = z.infer<typeof LineHistoryPayload>;

@@ -96,6 +96,22 @@
       ],
       "port": 4795,
       "url": "http://127.0.0.1:4795"
+    },
+    {
+      "name": "gittree-blame",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "node",
+        "dist/server/cli.js",
+        "test/fixtures/.repos/blame",
+        "--new",
+        "--no-open",
+        "--port",
+        "4796"
+      ],
+      "port": 4796,
+      "url": "http://127.0.0.1:4796"
     }
   ]
 }

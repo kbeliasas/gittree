@@ -47,6 +47,7 @@ export const FIXTURE_NAMES = [
   'conflicts', // a merge with a resolved conflict and an extra edit; a GitHub-style origin URL
   'partial', // blobless clone (--filter=blob:none) of `conflicts`: only the checked-out files' contents are local
   'partialBare', // bare blobless clone of `people`: no file contents at all, not even HEAD's .mailmap
+  'blame', // a file over 200 days: rename, merge, a function moved in from another file, a reindent in .git-blame-ignore-revs
 ] as const;
 export type FixtureName = (typeof FIXTURE_NAMES)[number];
 
@@ -172,6 +173,7 @@ export function buildFixtures(rootDir: string): Fixtures {
       conflicts: conflicts.result(),
       partial: buildPartialClone(ctx, conflicts, 'partial'),
       partialBare: buildPartialClone(ctx, people, 'partial-bare.git', { bare: true }),
+      blame: buildBlame(ctx).result(),
     },
   };
 }
@@ -589,6 +591,60 @@ function buildConflicts(ctx: Context): RepoBuilder {
   return r;
 }
 
+/**
+ * PLAN §8 blame: `src/cart.ts` (born `src/basket.ts`) changed by four people over 200 days. A
+ * merge brings a tax branch together with rounding on main; `formatPrice` moves in from
+ * `src/money.ts` (git blame -C follows it), `describe` moves within the file (-M follows it), and a
+ * reindent that changed every indented line is listed in `.git-blame-ignore-revs`, next to a hash
+ * that isn't a commit here and a line that isn't a hash.
+ */
+function buildBlame(ctx: Context): RepoBuilder {
+  const r = init(ctx, 'blame');
+  r.commit('Start the basket', {
+    by: 'bob',
+    at: T0,
+    label: 'root',
+    files: { 'README.md': '# Blame\n', 'src/basket.ts': cartModule({}), 'src/money.ts': moneyModule(true) },
+  });
+  r.commit('Add discounts', { by: 'alice', at: T0 + 30 * DAY, label: 'discounts', files: { 'src/basket.ts': cartModule({ discounts: true }) } });
+  r.commit('Rename basket to cart', {
+    by: 'carol',
+    at: T0 + 60 * DAY,
+    label: 'rename',
+    files: { 'src/basket.ts': null, 'src/cart.ts': cartModule({ discounts: true, cart: true }) },
+  });
+  r.branch('feature/tax');
+  r.commit('Add tax', { by: 'zoe', at: T0 + 90 * DAY, label: 'tax', files: { 'src/cart.ts': cartModule({ discounts: true, cart: true, tax: true }) } });
+  r.switch('main');
+  r.commit('Round totals', { by: 'bob', at: T0 + 100 * DAY, label: 'round', files: { 'src/cart.ts': cartModule({ discounts: true, cart: true, round: true }) } });
+  r.merge(['feature/tax'], "Merge branch 'feature/tax'", { by: 'alice', at: T0 + 110 * DAY, label: 'merge' });
+  const merged = { discounts: true, cart: true, tax: true, round: true };
+  r.commit('Move formatPrice into the cart', {
+    by: 'carol',
+    at: T0 + 130 * DAY,
+    label: 'move-in',
+    files: { 'src/money.ts': moneyModule(false), 'src/cart.ts': cartModule({ ...merged, formatPrice: true }) },
+  });
+  const moved = { ...merged, formatPrice: true, describeLast: true };
+  r.commit('Put describe last', { by: 'bob', at: T0 + 140 * DAY, label: 'reorder', files: { 'src/cart.ts': cartModule(moved) } });
+  r.commit('Indent with four spaces', { by: 'zoe', at: T0 + 160 * DAY, label: 'reindent', files: { 'src/cart.ts': cartModule({ ...moved, indent: 4 }) } });
+  r.commit('Skip the reindent in blame', {
+    by: 'zoe',
+    at: T0 + 161 * DAY,
+    label: 'ignore-revs',
+    files: {
+      '.git-blame-ignore-revs': `# Indent with four spaces\n${r.sha('reindent')}\n\n# Not a commit here, and not a hash:\n${'0'.repeat(40)}\nnot-a-hash\n`,
+    },
+  });
+  r.commit('Clamp negative quantities', {
+    by: 'alice',
+    at: T0 + 200 * DAY,
+    label: 'head',
+    files: { 'src/cart.ts': cartModule({ ...moved, indent: 4, clamp: true }) },
+  });
+  return r;
+}
+
 // ---------------------------------------------------------------------------
 // Builder
 
@@ -805,6 +861,66 @@ function authModule(version: number): string {
   ];
   if (version >= 3) lines.push('', 'export const REFRESH_WINDOW_MS = 60_000;');
   return `${lines.join('\n')}\n`;
+}
+
+const FORMAT_PRICE = [
+  'export function formatPrice(cents: number): string {',
+  '  const euros = Math.floor(cents / 100);',
+  "  const rest = String(cents % 100).padStart(2, '0');",
+  '  return `${euros}.${rest} ${CURRENCY}`;',
+  '}',
+];
+
+function moneyModule(withFormatPrice: boolean): string {
+  return [`export const CURRENCY = 'EUR';`, ...(withFormatPrice ? ['', ...FORMAT_PRICE] : [])].join('\n') + '\n';
+}
+
+interface CartVersion {
+  discounts?: boolean;
+  /** describe() says "in the cart" (the rename commit's edit). */
+  cart?: boolean;
+  tax?: boolean;
+  round?: boolean;
+  /** formatPrice lives here, moved in from money.ts. */
+  formatPrice?: boolean;
+  describeLast?: boolean;
+  /** Spaces per level. Default 2. */
+  indent?: number;
+  clamp?: boolean;
+}
+
+/** The blame fixture's cart module, ~40 lines in its last version. */
+function cartModule(v: CartVersion): string {
+  const describe = [
+    'export function describe(items: Item[]): string {',
+    '  return `${items.length} items' + (v.cart ? ' in the cart' : '') + ', ${formatPrice(total(items))}`;',
+    '}',
+  ];
+  const lines = [
+    v.formatPrice ? "import { CURRENCY } from './money';" : "import { formatPrice } from './money';",
+    '',
+    'export interface Item {',
+    '  sku: string;',
+    '  price: number;',
+    '  quantity: number;',
+    '}',
+    '',
+    ...(v.tax ? ['export const TAX_RATE = 0.21;', ''] : []),
+    'export function total(items: Item[]): number {',
+    '  let sum = 0;',
+    '  for (const item of items) {',
+    `    sum += item.price * ${v.clamp ? 'Math.max(0, item.quantity)' : 'item.quantity'};`,
+    '  }',
+    `  return ${v.round ? 'Math.round(sum)' : 'sum'};`,
+    '}',
+    ...(v.discounts ? ['', 'export function discounted(items: Item[], percent: number): number {', '  return total(items) * (1 - percent / 100);', '}'] : []),
+    ...(v.describeLast ? [] : ['', ...describe]),
+    ...(v.tax ? ['', 'export function withTax(amount: number): number {', '  return Math.round(amount * (1 + TAX_RATE));', '}'] : []),
+    ...(v.formatPrice ? ['', ...FORMAT_PRICE] : []),
+    ...(v.describeLast ? ['', ...describe] : []),
+  ];
+  const indent = v.indent ?? 2;
+  return lines.map((line) => line.replace(/^ +/, (spaces) => ' '.repeat((spaces.length / 2) * indent))).join('\n') + '\n';
 }
 
 function filtersModule(fields: readonly string[]): string {

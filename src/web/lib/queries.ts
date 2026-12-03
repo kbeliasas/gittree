@@ -1,6 +1,7 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query';
 
 import {
+  BlamePayload,
   BranchChecksPayload,
   CommitDetails,
   DirsResponse,
@@ -8,6 +9,7 @@ import {
   FileHistoryPayload,
   GraphPayload,
   HealthResponse,
+  LineHistoryPayload,
   MessagesPayload,
   RepoInfo,
   ReposResponse,
@@ -92,6 +94,28 @@ export const treeQuery = (repoId: string, at: string) =>
  * A file's or folder's commits up to a commit (PLAN §8 Files view). Keyed by hash: a history up to
  * a commit never changes; the view asks again for HEAD's new hash when HEAD moves.
  */
+/** Blame never changes for a commit, path and options (PLAN §8). */
+export const blameQuery = (repoId: string, at: string, path: string, options: { ws: boolean; moves: boolean; skip: boolean }) =>
+  queryOptions({
+    queryKey: ['blame', repoId, at, path, options.ws, options.moves, options.skip],
+    queryFn: ({ signal }) => {
+      const flag = (value: boolean) => (value ? '1' : '0');
+      const query = new URLSearchParams({ at, path, ws: flag(options.ws), moves: flag(options.moves), skip: flag(options.skip) });
+      return getJson(`/api/repos/${repoId}/blame?${query}`, BlamePayload, signal);
+    },
+    structuralSharing: false, // a whole file, replaced wholesale
+    gcTime: 60_000,
+  });
+
+/** The commits up to `at` that changed lines `start`–`end` of `path` (git log -L). */
+export const lineHistoryQuery = (repoId: string, at: string, path: string, start: number, end: number) =>
+  queryOptions({
+    queryKey: ['line-history', repoId, at, path, start, end],
+    queryFn: ({ signal }) =>
+      getJson(`/api/repos/${repoId}/line-history?${new URLSearchParams({ at, path, start: String(start), end: String(end) })}`, LineHistoryPayload, signal),
+    structuralSharing: false,
+  });
+
 export const fileHistoryQuery = (repoId: string, at: string, path: string) =>
   queryOptions({
     queryKey: ['file-history', repoId, at, path],

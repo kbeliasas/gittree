@@ -7,7 +7,19 @@ import { cx } from '../../lib/cx.ts';
 import { numberFormat } from '../../lib/format.ts';
 import { highlightInWorker, spansFor, type Highlighted, type TokenStyle } from './highlight.ts';
 import type { DiffMode } from './mode.ts';
-import { buildCombinedRows, buildRows, EXPAND_STEP, parseDiff, revealMore, type DiffLine, type ParsedDiff, type Reveal, type Row } from './rows.ts';
+import {
+  buildCombinedRows,
+  buildRows,
+  EXPAND_STEP,
+  foldAround,
+  newLineOf,
+  parseDiff,
+  revealMore,
+  type DiffLine,
+  type ParsedDiff,
+  type Reveal,
+  type Row,
+} from './rows.ts';
 
 interface DiffLinesProps {
   diff: FileDiff;
@@ -16,15 +28,17 @@ interface DiffLinesProps {
   cacheKey: readonly unknown[];
   /** Receives the scroll container, so the panel can focus it for keyboard scrolling. */
   scrollRef: RefObject<HTMLDivElement | null>;
+  /** Lines on the new side to mark and scroll to (blame's "show its change"): unfolded where folded. */
+  focus?: { start: number; end: number } | null;
 }
 
 /** The lines of one file's diff: virtualized, folded around changes, highlighted when the worker is done. */
-export function DiffLines({ diff, mode, cacheKey, scrollRef }: DiffLinesProps) {
+export function DiffLines({ diff, mode, cacheKey, scrollRef, focus }: DiffLinesProps) {
   if (diff.columns > 1) return <CombinedLines diff={diff} scrollRef={scrollRef} />;
-  return <OrdinaryLines diff={diff} mode={mode} cacheKey={cacheKey} scrollRef={scrollRef} />;
+  return <OrdinaryLines diff={diff} mode={mode} cacheKey={cacheKey} scrollRef={scrollRef} focus={focus} />;
 }
 
-function OrdinaryLines({ diff, mode, cacheKey, scrollRef }: DiffLinesProps) {
+function OrdinaryLines({ diff, mode, cacheKey, scrollRef, focus = null }: DiffLinesProps) {
   const parsed = useMemo(() => parseDiff(diff), [diff]);
   const [reveals, setReveals] = useState<ReadonlyMap<number, Reveal>>(new Map());
   const rows = useMemo(() => buildRows(parsed, { mode, fullContext: diff.fullContext, reveals }), [parsed, mode, diff.fullContext, reveals]);
@@ -47,6 +61,22 @@ function OrdinaryLines({ diff, mode, cacheKey, scrollRef }: DiffLinesProps) {
     getItemKey: (index) => rows[index]!.key,
   });
 
+  // Lines to show: unfold the unchanged run they are in, then scroll there once.
+  const focusKey = focus ? `${focus.start}-${focus.end}` : null;
+  useEffect(() => {
+    if (!focus || !diff.fullContext) return;
+    const fold = foldAround(parsed, focus.start);
+    if (fold !== null) setReveals((current) => (current.get(fold) === 'all' ? current : new Map(current).set(fold, 'all')));
+    // Keyed by the focus itself: a new object for the same lines changes nothing.
+  }, [focusKey, parsed, diff.fullContext]);
+  const target = focus ? rows.findIndex((row) => newLineOf(row) === focus.start) : -1;
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (target < 0 || scrolledTo.current === focusKey) return;
+    scrolledTo.current = focusKey;
+    virtualizer.scrollToIndex(target, { align: 'center' });
+  }, [target, focusKey, virtualizer]);
+
   return (
     <div
       ref={scrollRef}
@@ -68,6 +98,7 @@ function OrdinaryLines({ diff, mode, cacheKey, scrollRef }: DiffLinesProps) {
           >
             <RowView
               row={rows[item.index]!}
+              marked={isMarked(rows[item.index]!, focus)}
               tokens={highlight.data?.lines}
               styles={styles}
               onReveal={(fold, side) => setReveals((current) => revealMore(current, fold, side))}
@@ -80,6 +111,11 @@ function OrdinaryLines({ diff, mode, cacheKey, scrollRef }: DiffLinesProps) {
   );
 }
 
+function isMarked(row: Row, focus: { start: number; end: number } | null): boolean {
+  const line = focus ? newLineOf(row) : null;
+  return line !== null && focus !== null && focus.start <= line && line <= focus.end;
+}
+
 /** The highest line number shown, for the gutter width. */
 function lastLine(parsed: ParsedDiff): number {
   let max = 0;
@@ -88,7 +124,7 @@ function lastLine(parsed: ParsedDiff): number {
 }
 
 /** Inline styles for each highlighter style: the light and dark colors as variables, switched in CSS. */
-function tokenStyles(highlighted: Highlighted | null | undefined): Array<{ style: CSSProperties; className: string }> | undefined {
+export function tokenStyles(highlighted: Highlighted | null | undefined): Array<{ style: CSSProperties; className: string }> | undefined {
   return highlighted?.styles.map((style: TokenStyle) => ({
     style: { '--tl': style.light, '--td': style.dark } as CSSProperties,
     className: cx('tok', style.italic && 'italic', style.bold && 'font-semibold'),
@@ -97,13 +133,15 @@ function tokenStyles(highlighted: Highlighted | null | undefined): Array<{ style
 
 interface RowViewProps {
   row: Row;
+  /** One of the lines to show (see DiffLinesProps.focus). */
+  marked: boolean;
   tokens: number[][][] | undefined;
   styles: Array<{ style: CSSProperties; className: string }> | undefined;
   onReveal(fold: number, side: 'top' | 'bottom'): void;
   onRevealAll(fold: number): void;
 }
 
-const RowView = memo(function RowView({ row, tokens, styles, onReveal, onRevealAll }: RowViewProps) {
+const RowView = memo(function RowView({ row, marked, tokens, styles, onReveal, onRevealAll }: RowViewProps) {
   switch (row.kind) {
     case 'hunk':
       return <div className="bg-sky-50 px-2 text-zinc-500 dark:bg-sky-950/40 dark:text-zinc-400">{row.header}</div>;
@@ -128,7 +166,11 @@ const RowView = memo(function RowView({ row, tokens, styles, onReveal, onRevealA
       );
     case 'line':
       return (
-        <div className={cx('grid grid-cols-[var(--gutter)_var(--gutter)_1.25rem_1fr]', LINE_BG[row.line.kind])} data-line={row.line.kind}>
+        <div
+          className={cx('grid grid-cols-[var(--gutter)_var(--gutter)_1.25rem_1fr]', LINE_BG[row.line.kind], marked && 'line-mark')}
+          data-line={row.line.kind}
+          data-marked={marked || undefined}
+        >
           <LineNumber value={row.line.oldNo} kind={row.line.kind} />
           <LineNumber value={row.line.newNo} kind={row.line.kind} />
           <Marker kind={row.line.kind} />
@@ -137,7 +179,7 @@ const RowView = memo(function RowView({ row, tokens, styles, onReveal, onRevealA
       );
     case 'pair':
       return (
-        <div className="grid grid-cols-2" data-line={row.left === row.right ? 'context' : 'change'}>
+        <div className={cx('grid grid-cols-2', marked && 'line-mark')} data-line={row.left === row.right ? 'context' : 'change'} data-marked={marked || undefined}>
           <Half line={row.left} side="old" tokens={tokens} styles={styles} />
           <Half line={row.right} side="new" tokens={tokens} styles={styles} border />
         </div>

@@ -149,10 +149,12 @@ interface FileDiffViewProps {
   mode: DiffMode;
   /** Shows a History button that opens the file's history in the Files view. */
   onHistory?(path: string): void;
+  /** Lines of the new version to mark and scroll to. */
+  focus?: { start: number; end: number } | null;
 }
 
 /** One file's diff with its header: binary and large diffs say so instead. */
-export function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mode, onHistory }: FileDiffViewProps) {
+export function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mode, onHistory, focus }: FileDiffViewProps) {
   const changedLines = (file.additions ?? 0) + (file.deletions ?? 0);
   const large = changedLines > DIFF_AUTOLOAD_MAX_LINES;
   const [loadAnyway, setLoadAnyway] = useState(false);
@@ -195,7 +197,9 @@ export function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mod
   } else if (!hasChanges(query.data)) {
     body = <Notice>{emptyDiffMessage(file, ignoreWhitespace)}</Notice>;
   } else {
-    body = <DiffLines diff={query.data} mode={mode} cacheKey={[repoId, sha, String(compare), file.path, ignoreWhitespace]} scrollRef={scrollRef} />;
+    body = (
+      <DiffLines diff={query.data} mode={mode} cacheKey={[repoId, sha, String(compare), file.path, ignoreWhitespace]} scrollRef={scrollRef} focus={focus} />
+    );
   }
 
   return (

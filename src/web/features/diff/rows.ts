@@ -164,6 +164,30 @@ function foldId(hunk: number, start: number): number {
   return hunk * 1_000_000_000 + start;
 }
 
+/**
+ * The fold (of a full-context diff) that can hide the new side's line `newNo`: the id of its run of
+ * unchanged lines, to reveal it. Null when the line is a change or isn't in the diff.
+ */
+export function foldAround(parsed: ParsedDiff, newNo: number): number | null {
+  for (let h = 0; h < parsed.hunks.length; h++) {
+    const lines = parsed.hunks[h]!.lines;
+    const i = lines.findIndex((line) => line.newNo === newNo);
+    if (i === -1) continue;
+    if (lines[i]!.kind !== 'context') return null;
+    let start = i;
+    while (start > 0 && lines[start - 1]!.kind === 'context') start--;
+    return foldId(h, start);
+  }
+  return null;
+}
+
+/** A row's line number on the new side, where it has one. */
+export function newLineOf(row: Row): number | null {
+  if (row.kind === 'line') return row.line.newNo;
+  if (row.kind === 'pair') return row.right?.newNo ?? null;
+  return null;
+}
+
 interface Fold {
   /** First line of the whole unchanged run (stable across reveals). */
   start: number;
