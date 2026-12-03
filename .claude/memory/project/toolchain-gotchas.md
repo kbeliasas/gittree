@@ -26,8 +26,14 @@ updated: 2026-12-03
 - TanStack Query 5.108 exports `streamedQuery` only as `experimental_streamedQuery`.
 - `test/fixtures/.repos` (from `pnpm fixtures`) contains `*.test.ts` files; Vitest and tsconfig exclude it.
 - **`pnpm build` (and `pnpm test:e2e`) replace `dist/` under a gittree that is still running** (e.g. another
-  session's preview): it keeps its old server code but serves the new web app, which fails on API fields the old
-  server doesn't send. Restart such previews after a build.
+  session's preview, or the user's own `gittree`: `~/.local/bin/gittree` links to this checkout's
+  `dist/server/cli.js`): it keeps its old server code but serves the new web app, which fails on API fields the old
+  server doesn't send. Before building, check `ps aux | grep gittree` and ask the user about their own instance
+  (they stopped it for M7); restart previews after a build.
+- **Web unit tests run in Node but compile with the web tsconfig (no Node types):** a test that needs a time zone
+  sets it through `globalThis` (`stats.test.ts`), before any Date work, not `process.env` directly.
+- **`Intl.DateTimeFormat#formatRange`** may put thin spaces (U+2009) around the en dash: match `\s–\s` in E2E
+  regexes. The stats spec pins `timezoneId: 'UTC'` and `locale: 'en-US'` on its browser context.
 - **Browser pane:** the `computer` tool's `key bracketright` / `type ]` deliver no `[`/`]` keydown to the page, and
   focus events don't fire while the pane's window lacks focus (`document.hasFocus()` false). Check such keys and
   focus-driven UI with `javascript_tool` or in Playwright E2E. Previews (`.claude/launch.json`) read the fixture's own
