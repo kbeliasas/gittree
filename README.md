@@ -6,9 +6,9 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
 > **Status:** early development (v0.1.0). The History, Branches and Files views (commit graph, search, graph
-> views, commit details and diffs; stale, merged and gone branches; a file's or folder's history) work, and so do
-> Fetch, Settings, switching between repositories and the Cmd+K palette. Blame and Stats come next; see the
-> [roadmap](#roadmap).
+> views, commit details and diffs; stale, merged and gone branches; a file's or folder's history, blame and line
+> history) work, and so do Fetch, Settings, switching between repositories and the Cmd+K palette. Stats comes
+> next; see the [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -119,11 +119,23 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - Binary files show their sizes; mode changes, symlinks and submodules are labeled; diffs with more than 2,000
   changed lines wait for a click on **Load diff**.
 
-### File history
+### File history & blame
 
 - **How did this file get here?** The Files view lists the commits that changed a file, newest first, and follows
   it across renames: each row has the change (added, modified, renamed, deleted), its `+`/`−` lines and where a
-  rename came from. Select one to see what it changed in the file, in the diff viewer.
+  rename came from. Select one for blame at that commit, or **Diff** for what it changed in the file.
+- **Who wrote this line, and why?** Blame names the commit that last changed each line, with its author and age,
+  tinted from orange (new) to grey (old) against the whole repository's history, so a shade means the same age in
+  every file. Click a commit for its change, scrolled to those lines; **↶** blames the file as it was before that
+  change, under the name it had then.
+- Commits listed in the repository's `.git-blame-ignore-revs` (bulk reformatting and the like) are skipped, their
+  lines marked ↷; untick **Skip** to blame them anyway. **Ignore whitespace** and **Moved lines** (lines moved
+  within the file, or copied from another file the same commit changed, keep the commit that first wrote them)
+  are one click away.
+- **Line history:** click a line number (Shift+click for a range) and **History of these lines**: the commits that
+  changed those lines, followed back through renames, each with its change to them.
+- **Find in file** (⌘F) searches the whole file, also the lines not on screen yet. Picked lines get a link to the
+  same lines on the hosting service.
 - A folder lists the commits that changed something inside it, with how many files and lines; select one for the
   files it changed there.
 - Merges are listed where they changed the file themselves (it differs from every parent): compare with each
@@ -132,7 +144,6 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   graph, and where other branches changed it too.
 - Pick a file or folder with the finder (⌘P), the **History** button next to a changed file in History, or the
   ⌘K palette. A link opens the file at that commit on its hosting service.
-- Coming next: blame, tinted by age.
 
 ### Branches
 
@@ -337,7 +348,7 @@ the milestone it arrives in. The header shows the repository (click its name to 
 10. **Jump anywhere.** Press ⌘K and type a few letters of a branch, tag, commit, file or repository, or of an
     action such as First-parent.
 11. **Follow a file.** Hover a changed file and click **History**, or press ⌘P and type its name: the Files view
-    lists its commits.
+    lists its commits, and blame shows who last changed each line. Click a commit in the blame for its change.
 
 ### The Branches view
 
@@ -352,10 +363,16 @@ it in History.
 ### The Files view
 
 **Files** in the left column opens the finder: type part of a file's or folder's name and press Enter. On the left,
-the commits that changed it, newest first (j/k step through them); on the right, what the selected commit changed.
-The path above is clickable: each folder in it opens that folder's history. **Show in History** goes to History
-with the file's commits lit up, and a link opens the file on its hosting service. Opened from an older commit, the
-list ends at that commit; **go to HEAD** lists the newest commits again.
+the commits that changed it, newest first (j/k step through them); on the right, blame at the selected commit, or
+with **Diff** what it changed (a folder shows its changed files). The path above is clickable: each folder in it
+opens that folder's history. **Show in History** goes to History with the file's commits lit up, and a link opens
+the file on its hosting service. Opened from an older commit, the list ends at that commit; **go to HEAD** lists
+the newest commits again.
+
+In blame, each commit is named once beside its lines, with its subject below; hover it to light up all its lines.
+Click it for its change to those lines, or **↶** to blame the version before it. Click line numbers to pick lines
+(Shift+click for a range): **History of these lines** then lists the commits that changed them instead of the whole
+file's (the chip above the list goes back), and the hosting link points at them. ⌘F finds text in the file.
 
 ### URL parameters
 
@@ -401,7 +418,12 @@ The Files view (`/r/<repo-id>/files`):
 | `sel` | Selected commit of the history: a full or abbreviated hash. Default: the newest |
 | `parent` | For a merge: compare with parent `2`, `3`, …, or `cc` for its conflict resolutions |
 | `file` | In a folder's history: the file whose diff is open. Default: the first one the commit changed |
-| `ws=1` | Ignore whitespace in the diff |
+| `view` | `diff` or `blame`. Default: blame for a file, the change for a line history and for a deletion |
+| `ws=1` | Ignore whitespace, in the diff and in blame |
+| `moves=1` | Blame follows moved and copied lines |
+| `skip=0` | Blame doesn't skip the commits `.git-blame-ignore-revs` lists |
+| `lines` | Picked lines of the selected commit's version: `12`, or `10-20` |
+| `L` | Line history of lines `10-20` (of the version at `at`, or HEAD): the list shows the commits that changed them |
 
 ## Keyboard shortcuts
 
@@ -449,6 +471,9 @@ In the Files view:
 |---|---|
 | <kbd>j</kbd> <kbd>k</kbd> | Next (older) / previous (newer) commit of the history |
 | <kbd>↓</kbd> <kbd>↑</kbd> <kbd>PageDown</kbd> <kbd>PageUp</kbd> <kbd>Home</kbd> <kbd>End</kbd> | The same, while the list has the focus |
+| <kbd>⌘</kbd> <kbd>F</kbd> (<kbd>Ctrl</kbd> <kbd>F</kbd>) | Find in the blamed file |
+| <kbd>Enter</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd>, or <kbd>⌘</kbd> <kbd>G</kbd> and <kbd>F3</kbd> | Next / previous match |
+| <kbd>Esc</kbd> | Close the find bar; in the blame, clear the picked lines |
 
 In the Branches view:
 
@@ -500,6 +525,9 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Hover a changed file and click **History**, or **History** above a diff | List the file's commits in the Files view |
 | Click a folder in the Files view's path | List the commits that changed something in it |
 | Click **Show in History** in the Files view | Search History for the file's commits, under every name it had |
+| Click a commit in blame | Show its change, scrolled to those lines |
+| Click **↶** next to a commit in blame | Blame the file as it was before that change |
+| Click a line number in blame (Shift+click: a range) | Pick lines: marked, linked on the hosting service, ready for **History of these lines** |
 | Click **↓ 20**, **↑ 20** or **⋯ N unchanged lines** in a diff | Unfold the context around a change |
 | Click **Fetch** in the header | Fetch every remote; **Stop** ends it |
 | Click a branch or tag in the fetch result | Select the commit it points at now |
@@ -550,15 +578,19 @@ gittree is designed to be safe to point at any repository on your machine.
 **It only reads.**
 
 - git runs through a fixed allowlist of read-only commands (`log`, `diff-tree`, `rev-parse`, `for-each-ref`,
-  `cat-file`, `cherry`, `patch-id`, …). Arguments are passed as arrays, never through a shell, and refs and paths that come from the
-  browser are fenced off behind `--end-of-options` and `--`.
+  `cat-file`, `blame`, `cherry`, `patch-id`, …). Arguments are passed as arrays, never through a shell, and refs and paths that come from the
+  browser are fenced off behind `--end-of-options` and `--` (blame takes only a full commit hash, since
+  `--end-of-options` would hide its `--`; line history's path goes inside `-L` and is checked like the others).
 - It never takes git's optional locks (`GIT_OPTIONAL_LOCKS=0`), so it doesn't compete with your IDE for
   `index.lock`. Terminal prompts are off, external diff tools and textconv filters never run, and variables such
   as `GIT_DIR` in your shell can't redirect it.
+- Blame reads only the commit it blames: never a file from your working tree (`--contents`), and not the file
+  your `blame.ignoreRevsFile` setting names; it uses `.git-blame-ignore-revs` from that commit instead.
 - In a partial clone (for example `git clone --filter=blob:none`), git would download missing file contents
   whenever a command needs them. gittree turns that off (`GIT_NO_LAZY_FETCH=1`): where contents aren't stored
-  locally, a commit's file list and a file's history have no line counts or renames, diffs say so and name the
-  git command that would download them, and `content:` and `regex:` searches say they can't run. This needs git 2.44 or newer; older
+  locally, a commit's file list and a file's history have no line counts or renames, diffs, blame and line history
+  say so and name the git command that would download them, and `content:` and `regex:` searches say they can't
+  run. This needs git 2.44 or newer; older
   git ignores the setting and may still download them. In a bare partial clone, `.mailmap` may not be applied.
 - A test calls every endpoint on every fixture repository, partial clones included, and checks that no file in
   them changed: refs, index, working tree and object store stay byte-for-byte the same.
@@ -638,6 +670,11 @@ lists anything in it that gittree couldn't use.
 missing objects, and a commit's file list then has no line counts either. To get the contents, run the git command
 from the message in the repository, then reload the page.
 
+**Blame says your git config's `blame.ignoreRevsFile` names a file that isn't there.** git reads that file even
+though gittree uses `.git-blame-ignore-revs` from the blamed commit, and fails where it's missing. Remove the
+global setting (`git config --global --unset blame.ignoreRevsFile`), or set it only in repositories that have the
+file.
+
 **"Showing the newest 10,000 of N commits".** gittree loads at most 10,000 commits for now; older history isn't
 shown yet.
 
@@ -698,6 +735,7 @@ tests and handy for trying things out. `pnpm fixtures` builds them into `test/fi
 | `conflicts` | A merge with a resolved conflict, a clean 3-way merge and an edit only the merge made; a whitespace-only commit; a GitHub-style `origin` URL |
 | `partial` | A blobless partial clone of `conflicts`: only the checked-out files' contents are stored locally |
 | `partial-bare.git` | A bare blobless clone of `people`: no file contents at all, not even `.mailmap` |
+| `blame` | A file changed by four people over 200 days: a rename, a merge, a function moved in from another file, one moved within it, and a reindent listed in `.git-blame-ignore-revs` |
 
 The fixtures folder also holds a gittree config of its own (Jira base URL `https://jira.example.com`, keys `SHOP`
 and `OPS`). To use it instead of yours:
@@ -742,7 +780,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
 | ✅ | M4 Repos & fetch | Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh; Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree; the Cmd+K palette |
 | ✅ | M5 Branches | The Branches view: one row per branch with ahead/behind counts, merged and maybe merged (rebased, cherry-picked, squash-merged), upstream state and active/aging/stale (thresholds in Settings), filters and sorting, another base branch, copyable delete commands for one branch or several, links to the hosting service |
-| 🚧 | M6 File history & blame | ✅ The Files view: a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History, links to the hosting service. Next: blame tinted by age, blame before a change, line history, find in file |
+| ✅ | M6 File history & blame | The Files view: a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History; blame tinted by age, a commit's change from its lines, blame before a change, `.git-blame-ignore-revs`, whitespace and moved lines; line history, find in file, links to the hosting service with line anchors |
 | | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |
 | | M8 Polish | Dark-mode pass, empty and error states, performance budget |
 

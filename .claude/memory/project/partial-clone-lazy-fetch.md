@@ -37,4 +37,4 @@ since the parent's file versions are the ones missing.
   `fixtureGit` needs `--no-checkout`.
 - Tests that read contents from the partial fixtures skip on git < 2.44 (`NO_LAZY_FETCH_SUPPORTED`).
 
-Related: [[git-diff-gotchas]], [[build-and-runtime-gotchas]], [[product-scope]]
+Related: [[git-diff-gotchas]], [[blame-git-gotchas]], [[build-and-runtime-gotchas]], [[product-scope]]

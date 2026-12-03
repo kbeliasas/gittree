@@ -2,10 +2,12 @@
 name: toolchain-gotchas
 description: Silent failure modes in gittree's tooling (pnpm 12 release age and skill approvals, no pnpm link --global, Playwright skipping typecheck, fixed clock for ages in E2E, TanStack's streamedQuery export, fixture .repos, rebuilding dist under a running server, browser-pane keys and previews)
 keywords: [gotchas, clock, clipboard, fixture-now, pnpm, approve, skills, link, global, symlink, install, typecheck, dom, playwright, tanstack, streamedQuery, vitest, fixtures, browser, preview, keyboard]
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 ### Rule / Fact
+- **The Bash tool's PATH can put nvm's Node 18 first** (`pnpm fixtures` / `build` then die under "Node.js v18");
+  the project needs ≥ 22.18: prefix `~/.nvm/versions/node/v24.18.0/bin`. Preview servers run with the app's Node.
 - **pnpm 12** enforces a minimum release age (it installs a slightly older version than `npm view` shows) and holds
   packages that ship agent "skills" for approval. tsdown's and @tanstack/react-router's skills are deliberately
   unapproved; the build doesn't need them. Installing third-party agent skills into the project is the user's call —
