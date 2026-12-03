@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 
-import { SCAN_DEPTH, SettingsResponse, type ScanRootStatus } from '../../../shared/api.ts';
+import { DEFAULT_EXCLUDED_PATHS, SCAN_DEPTH, SettingsResponse, type ScanRootStatus } from '../../../shared/api.ts';
 import { trimSlashes } from '../../../shared/paths.ts';
 import { InlineError } from '../../components/Screens.tsx';
 import { ApiError, sendJson } from '../../lib/api.ts';
@@ -43,8 +43,8 @@ export function RepoSettingsView() {
 }
 
 /**
- * PLAN §8 Settings: scan roots, Jira and the Branches view's staleness thresholds, saved to
- * config.json (other keys in the file stay as they are). Excluded paths arrive with Stats (M7).
+ * PLAN §8 Settings: scan roots, Jira, the Branches view's staleness thresholds and the paths Stats
+ * leave out, saved to config.json (other keys in the file stay as they are).
  */
 export function SettingsView() {
   const settings = useQuery(settingsQuery());
@@ -70,6 +70,8 @@ interface Draft {
   /** Days, as typed. */
   agingAfterDays: string;
   staleAfterDays: string;
+  /** One pattern per line, as typed. */
+  excludedPaths: string;
 }
 
 function draftOf(settings: SettingsResponse): Draft {
@@ -79,6 +81,7 @@ function draftOf(settings: SettingsResponse): Draft {
     scanRoots: settings.scanRoots,
     agingAfterDays: String(settings.staleness.agingAfterDays),
     staleAfterDays: String(settings.staleness.staleAfterDays),
+    excludedPaths: settings.stats.excludedPaths.join('\n'),
   };
 }
 
@@ -101,6 +104,7 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
   const keysId = useId();
   const agingId = useId();
   const staleId = useId();
+  const excludedId = useId();
 
   const initial = draftOf(settings);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -118,11 +122,13 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
           jira: { baseUrl: draft.baseUrl.trim() || null, projectKeys: draft.projectKeys.split(/[\s,]+/).filter(Boolean) },
           scanRoots: draft.scanRoots,
           staleness: { agingAfterDays: draft.agingAfterDays, staleAfterDays: draft.staleAfterDays },
+          stats: { excludedPaths: draft.excludedPaths.split('\n') },
         },
       });
       onSaved(next.revision);
       client.setQueryData(settingsQuery().queryKey, next); // a new revision: the form starts over with what was saved
       void client.invalidateQueries({ queryKey: reposQuery().queryKey }); // changed roots are scanned again
+      void client.invalidateQueries({ queryKey: ['stats'] }); // other excluded paths, other numbers
     } catch (error) {
       if (error instanceof ApiError && Object.keys(error.fields).length > 0) setFields(error.fields);
       setProblem({
@@ -247,6 +253,34 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
             <DaysInput id={staleId} value={draft.staleAfterDays} onChange={(staleAfterDays) => change({ staleAfterDays })} />
           </Field>
         </div>
+      </section>
+
+      <section aria-labelledby={`${baseUrlId}-stats`} className="flex flex-col gap-3">
+        <h2 id={`${baseUrlId}-stats`} className="font-semibold">
+          Stats
+        </h2>
+        <Field
+          id={excludedId}
+          label="Excluded paths"
+          error={fields['stats.excludedPaths']}
+          hint="Lines changed in these paths don’t count in Stats. One pattern per line, as in .gitignore: *.lock matches files anywhere, dist/ folders anywhere, /docs/api/ from the top folder, ** any number of folders. A commit that changed only these paths still counts, without lines."
+        >
+          <textarea
+            id={excludedId}
+            rows={6}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            className={cx(INPUT, 'font-mono text-xs')}
+            value={draft.excludedPaths}
+            onChange={(event) => change({ excludedPaths: event.target.value })}
+          />
+        </Field>
+        {draft.excludedPaths.split('\n').map((line) => line.trim()).filter(Boolean).join('\n') !== DEFAULT_EXCLUDED_PATHS.join('\n') && (
+          <button type="button" className={cx(LINK, 'self-start text-xs')} onClick={() => change({ excludedPaths: DEFAULT_EXCLUDED_PATHS.join('\n') })}>
+            Use the defaults (lockfiles, build output, vendored code, minified files and source maps)
+          </button>
+        )}
       </section>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">

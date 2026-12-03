@@ -11,6 +11,7 @@ import { RepoRegistry } from '../../src/server/repos/registry.ts';
 import { resolveRepo, type Repo } from '../../src/server/repos/repo.ts';
 import { Scanner } from '../../src/server/repos/scan.ts';
 import type { ApiRateLimit } from '../../src/server/security/rate-limit.ts';
+import type { StatsTuning } from '../../src/server/stats/stats.ts';
 import { Session } from '../../src/server/security/session.ts';
 import { readSettings } from '../../src/server/settings/settings.ts';
 
@@ -39,6 +40,9 @@ export interface TestAppOptions {
   fetchTimeoutMs?: number;
   /** Turns on the CLI's hand-off route. */
   instanceSecret?: string;
+  /** Where Stats keeps what each commit changed. Default: memory only (nothing written). */
+  cacheDir?: string | null;
+  statsTuning?: Partial<StatsTuning>;
 }
 
 /** A new empty settings folder in the test run's scratch folder. */
@@ -61,6 +65,8 @@ export async function makeTestApp(repoDirs: readonly string[], options: TestAppO
     registry,
     session,
     configDir,
+    cacheDir: options.cacheDir ?? null,
+    statsTuning: options.statsTuning,
     webRoot: options.webRoot ?? null,
     port: TEST_PORT,
     extraOrigins: options.extraOrigins,

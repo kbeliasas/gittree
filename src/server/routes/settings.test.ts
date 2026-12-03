@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { HOST, json, makeTestApp, signIn, tempConfigDir, type TestApp } from '../../../test/helpers/app.ts';
-import type { ReposResponse, SettingsResponse } from '../../shared/api.ts';
+import { DEFAULT_EXCLUDED_PATHS, type ReposResponse, type SettingsResponse } from '../../shared/api.ts';
 import { CONFIG_FILE } from '../settings/settings.ts';
 
 const fixtures = inject('fixtures');
@@ -15,6 +15,7 @@ const root = realpathSync(mkdtempSync(join(inject('scratch'), 'settings-root-'))
 mkdirSync(join(root, 'one', '.git'), { recursive: true });
 
 const STALENESS = { agingAfterDays: 30, staleAfterDays: 90 };
+const STATS = { excludedPaths: [...DEFAULT_EXCLUDED_PATHS] };
 const call = (method: 'GET' | 'PUT' | 'POST', url: string, payload?: object) =>
   t.app.inject({ method, url, payload, headers: { host: HOST, cookie } });
 
@@ -34,6 +35,7 @@ describe('settings', () => {
       jira: { baseUrl: 'https://jira.example.com', projectKeys: [] },
       scanRoots: [],
       staleness: { agingAfterDays: 30, staleAfterDays: 90 },
+      stats: { excludedPaths: [...DEFAULT_EXCLUDED_PATHS] },
       problems: [],
     });
   });
@@ -41,7 +43,7 @@ describe('settings', () => {
   it('PUT /api/settings saves, and changed scan roots are scanned again', async () => {
     expect(json<ReposResponse>(await call('GET', '/api/repos')).found).toEqual([]);
     const { revision } = json<SettingsResponse>(await call('GET', '/api/settings'));
-    const saved = await call('PUT', '/api/settings', { revision, jira: { baseUrl: '', projectKeys: ['shop'] }, scanRoots: [root], staleness: STALENESS });
+    const saved = await call('PUT', '/api/settings', { revision, jira: { baseUrl: '', projectKeys: ['shop'] }, scanRoots: [root], staleness: STALENESS, stats: STATS });
     expect(saved.statusCode).toBe(200);
     expect(json<SettingsResponse>(saved)).toMatchObject({ jira: { baseUrl: null, projectKeys: ['SHOP'] }, scanRoots: [root] });
     expect(JSON.parse(readFileSync(join(configDir, CONFIG_FILE), 'utf8'))).toEqual({ theme: 'dark', jira: { projectKeys: ['SHOP'] }, scanRoots: [root] });
@@ -55,6 +57,7 @@ describe('settings', () => {
       jira: { baseUrl: 'nope', projectKeys: [] },
       scanRoots: ['~/surely-not-there'],
       staleness: { agingAfterDays: 30, staleAfterDays: 'x' },
+      stats: { excludedPaths: ['!x'] },
     });
     expect(response.statusCode).toBe(400);
     expect(json(response)).toEqual({
@@ -64,6 +67,7 @@ describe('settings', () => {
         'jira.baseUrl': expect.any(String),
         'scanRoots.0': 'There is no folder ~/surely-not-there.',
         'staleness.staleAfterDays': expect.stringContaining('whole number'),
+        'stats.excludedPaths': expect.stringContaining('!x starts with'),
       },
     });
   });
@@ -71,7 +75,7 @@ describe('settings', () => {
   it('refuses to save over changes made to the file meanwhile', async () => {
     const { revision } = json<SettingsResponse>(await call('GET', '/api/settings'));
     writeFileSync(join(configDir, CONFIG_FILE), JSON.stringify({ theme: 'light' }));
-    const response = await call('PUT', '/api/settings', { revision, jira: { baseUrl: null, projectKeys: [] }, scanRoots: [], staleness: STALENESS });
+    const response = await call('PUT', '/api/settings', { revision, jira: { baseUrl: null, projectKeys: [] }, scanRoots: [], staleness: STALENESS, stats: STATS });
     expect(response.statusCode).toBe(409);
     expect(json(response)).toMatchObject({ error: 'settings_changed' });
   });
@@ -94,7 +98,7 @@ describe('a settings folder that is new', () => {
     const response = await app.app.inject({
       method: 'PUT',
       url: '/api/settings',
-      payload: { revision: 'none', jira: { baseUrl: 'https://acme.atlassian.net', projectKeys: [] }, scanRoots: [], staleness: STALENESS },
+      payload: { revision: 'none', jira: { baseUrl: 'https://acme.atlassian.net', projectKeys: [] }, scanRoots: [], staleness: STALENESS, stats: STATS },
       headers: { host: HOST, cookie: appCookie },
     });
     expect(response.statusCode).toBe(200);

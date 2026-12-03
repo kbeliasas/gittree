@@ -194,6 +194,35 @@ export const DEFAULT_STALENESS: StalenessSettings = { agingAfterDays: 30, staleA
 /** Ten years: longer thresholds make no difference. */
 export const MAX_STALENESS_DAYS = 3650;
 
+/**
+ * PLAN §8 Stats: paths whose changes stats leave out, as patterns much like .gitignore's. A name
+ * (`*.lock`) matches files and folders anywhere, a trailing slash (`dist/`) folders only, a slash
+ * elsewhere (`/docs/api/`, `src/*.gen.ts`) anchors the pattern at the repository's top; `*` and
+ * `?` stay within a name, `**` spans folders.
+ */
+export const StatsSettings = z.object({ excludedPaths: z.array(z.string()) });
+export type StatsSettings = z.infer<typeof StatsSettings>;
+
+/** PLAN §14: lockfiles, build output, vendored code, minified files and source maps. */
+export const DEFAULT_EXCLUDED_PATHS: readonly string[] = [
+  '*.lock',
+  '*-lock.json',
+  '*-lock.yaml',
+  '*.lockb',
+  '*.lockfile',
+  'go.sum',
+  'npm-shrinkwrap.json',
+  'packages.lock.json',
+  'Package.resolved',
+  'dist/',
+  'build/',
+  'vendor/',
+  '*.min.*',
+  '*.map',
+];
+export const MAX_EXCLUDED_PATHS = 100;
+export const MAX_EXCLUDED_PATH_LENGTH = 200;
+
 export const SettingsResponse = z.object({
   /** The config file. */
   path: z.string(),
@@ -203,6 +232,8 @@ export const SettingsResponse = z.object({
   /** Folders searched for repositories, as written (`~` allowed). */
   scanRoots: z.array(z.string()),
   staleness: StalenessSettings,
+  /** DEFAULT_EXCLUDED_PATHS unless the file names others (an empty list excludes nothing). */
+  stats: StatsSettings,
   /** What couldn't be used (unreadable JSON, invalid values); everything else still applies. */
   problems: z.array(z.string()),
 });
@@ -222,6 +253,8 @@ export const SettingsUpdate = z.object({
     agingAfterDays: z.union([z.number(), z.string().max(20)]),
     staleAfterDays: z.union([z.number(), z.string().max(20)]),
   }),
+  /** Patterns as typed, one per entry (blank ones are dropped); the server says which it can't use. */
+  stats: z.object({ excludedPaths: z.array(z.string().max(4096)).max(1000) }),
 });
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>;
 
@@ -774,3 +807,90 @@ export const LineHistoryPayload = z.object({
   truncated: z.literal(true).optional(),
 });
 export type LineHistoryPayload = z.infer<typeof LineHistoryPayload>;
+
+// ---------------------------------------------------------------------------
+// Stats (PLAN §8 "Stats", M7)
+
+/** `ref` for every branch and tag at once (ref names can't contain `*`). */
+export const ALL_REFS = '*';
+/** At most this many commits in a date range are counted: the newest. */
+export const STATS_COMMIT_LIMIT = 50_000;
+
+const NO_CONTROL_CHARACTERS = (value: string) => ![...value].some((char) => char < ' ' || char === '\x7f');
+
+export const StatsQuery = z
+  .object({
+    /** A branch or tag ("main", "origin/main", "v1.2.0"), or ALL_REFS; the default branch when absent. */
+    ref: z.string().min(1).max(1000).refine(NO_CONTROL_CHARACTERS, 'must not contain control characters').optional(),
+    /** Author dates from (inclusive) and before (exclusive), unix seconds; no bound when absent. */
+    since: z.coerce.number().int().optional(),
+    until: z.coerce.number().int().optional(),
+    /** `0`: count changes in the excluded paths too. */
+    excl: z.enum(['0', '1']).default('1'),
+  })
+  .refine((query) => query.since === undefined || query.until === undefined || query.since < query.until, {
+    message: 'until must be after since',
+    path: ['until'],
+  });
+export type StatsQuery = z.infer<typeof StatsQuery>;
+
+export const StatsPayload = z.object({
+  snapshot: z.string(),
+  /** The branch or tag the stats cover; null: every branch and tag. */
+  ref: z.string().nullable(),
+  /** What `ref` means when it is absent. */
+  defaultBranch: z.string().nullable(),
+  /** Branches and tags to pick from. */
+  refs: z.array(z.object({ name: z.string(), kind: RefKind })),
+  since: z.number().int().nullable(),
+  until: z.number().int().nullable(),
+  /** The ref's commits (merges left out) regardless of the dates: how many, and the oldest and newest author date. */
+  history: z.object({
+    commits: z.number().int().nonnegative(),
+    first: z.number().int().nullable(),
+    last: z.number().int().nullable(),
+  }),
+  excluded: z.object({
+    /** The patterns applied; empty when the request counted everything. */
+    patterns: z.array(z.string()),
+    /** Commits in the range that changed excluded paths only: they count, without lines or files. */
+    commits: z.number().int().nonnegative(),
+    /** Lines added and removed in excluded paths, by every commit in the range. */
+    additions: z.number().int().nonnegative(),
+    deletions: z.number().int().nonnegative(),
+  }),
+  /** A partial clone lacks file contents, and gittree doesn't download them: no line counts (files still are). */
+  contentsMissing: z.literal(true).optional(),
+  /** A shallow clone: what its oldest commits changed isn't known. */
+  shallow: z.literal(true).optional(),
+  /** More than STATS_COMMIT_LIMIT commits in the range: the newest are counted. */
+  truncated: z.literal(true).optional(),
+  /** By name after .mailmap, each with the email it uses most. */
+  authors: z.array(z.object({ name: z.string(), email: z.string() })),
+  /** The counted commits, newest first, as columns: entry i of each array is commit i. */
+  commits: z.object({
+    /** Index into `authors`. */
+    author: z.array(z.number().int().nonnegative()),
+    /** Author date, unix seconds. */
+    time: z.array(z.number().int()),
+    /** The author's UTC offset in minutes: their own clock. */
+    tz: z.array(z.number().int()),
+    /** Lines added and removed outside the excluded paths; 0 for binary files and without contents. */
+    additions: z.array(z.number().int().nonnegative()),
+    deletions: z.array(z.number().int().nonnegative()),
+    /** Files changed outside the excluded paths. */
+    files: z.array(z.number().int().nonnegative()),
+  }),
+});
+export type StatsPayload = z.infer<typeof StatsPayload>;
+
+/**
+ * One line of the stats' NDJSON stream. Commits whose changes aren't cached yet are counted first
+ * (progress, of `total` such commits); the stream ends with `done` or `error`. Nothing to count: just `done`.
+ */
+export const StatsEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('progress'), done: z.number().int().nonnegative(), total: z.number().int().nonnegative() }),
+  z.object({ type: z.literal('done'), stats: StatsPayload }),
+  z.object({ type: z.literal('error'), error: z.string(), message: z.string() }),
+]);
+export type StatsEvent = z.infer<typeof StatsEvent>;

@@ -128,13 +128,13 @@ export const settingsQuery = () =>
   queryOptions({ queryKey: ['settings'], queryFn: ({ signal }) => getJson('/api/settings', SettingsResponse, signal) });
 
 /**
- * Loads what depends on refs and HEAD again: the repository's summary, its graph pages and
- * message bodies. Commits, diffs and file lists are keyed by hash and never change; searches are
+ * Loads what depends on refs and HEAD again: the repository's summary, its graph pages, message
+ * bodies and stats. Commits, diffs and file lists are keyed by hash and never change; searches are
  * keyed by the graph's snapshot, so they follow the new graph on their own.
  */
 export function reloadRepo(client: QueryClient, repoId: string): Promise<void> {
   return Promise.all(
-    [['repo', repoId], ['graph', repoId], ['messages', repoId]].map((queryKey) => client.invalidateQueries({ queryKey })),
+    [['repo', repoId], ['graph', repoId], ['messages', repoId], ['stats', repoId]].map((queryKey) => client.invalidateQueries({ queryKey })),
   ).then(() => undefined);
 }
 

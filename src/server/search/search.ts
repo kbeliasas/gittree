@@ -4,6 +4,7 @@ import { GitError } from '../git/errors.ts';
 import { isMissingObjectError } from '../git/partial.ts';
 import type { GitRunner } from '../git/runner.ts';
 import type { RefsSnapshot } from '../graph/graph.ts';
+import { batches as split, inParallel } from '../parallel.ts';
 import type { Repo } from '../repos/repo.ts';
 
 /**
@@ -131,15 +132,6 @@ async function commitList(git: GitRunner, repo: Repo, snapshot: RefsSnapshot, sc
   return output.split('\n').filter((line) => line !== '');
 }
 
-function split(commits: readonly string[], first: number, size: number): string[][] {
-  const batches: string[][] = [];
-  for (let start = 0; start < commits.length; ) {
-    const end = start + (batches.length === 0 ? first : size);
-    batches.push(commits.slice(start, end));
-    start = end;
-  }
-  return batches;
-}
 
 async function searchBatch(git: GitRunner, repo: Repo, term: SearchTerm, commits: readonly string[], signal: AbortSignal): Promise<string[]> {
   const output = await git.text('diff-tree', {
@@ -210,23 +202,4 @@ async function explain(git: GitRunner, repo: Repo, term: SearchTerm, error: unkn
     );
   }
   return error;
-}
-
-/** Runs tasks, at most `limit` at once, yielding each result as it arrives. */
-async function* inParallel<T>(tasks: ReadonlyArray<() => Promise<T>>, limit: number): AsyncGenerator<T> {
-  const running = new Map<number, Promise<readonly [number, T]>>();
-  let next = 0;
-  const launch = () => {
-    const id = next++;
-    const promise = tasks[id]!().then((value) => [id, value] as const);
-    promise.catch(() => {}); // a failure surfaces through race() below
-    running.set(id, promise);
-  };
-  while (next < tasks.length && running.size < limit) launch();
-  while (running.size > 0) {
-    const [id, value] = await Promise.race(running.values());
-    running.delete(id);
-    if (next < tasks.length) launch();
-    yield value;
-  }
 }

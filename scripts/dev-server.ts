@@ -11,6 +11,7 @@ import { historyPath, homePath } from '../src/server/routes/cli.ts';
 import { Session } from '../src/server/security/session.ts';
 import { defaultConfigDir, readSettings } from '../src/server/settings/settings.ts';
 import { startServer } from '../src/server/start.ts';
+import { defaultCacheDir } from '../src/server/stats/store.ts';
 
 const env = process.env;
 const required = (name: string): string => {
@@ -36,6 +37,7 @@ const server = await startServer({
     next: opened.kind === 'repo' ? historyPath(opened.repo.id) : homePath(opened.path),
   }),
   configDir,
+  cacheDir: defaultCacheDir(),
   webRoot: null, // Vite serves the web app in dev
   listenPort: Number(required('GITTREE_API_PORT')),
   extraOrigins: [required('GITTREE_DEV_ORIGIN')],

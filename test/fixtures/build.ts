@@ -48,6 +48,7 @@ export const FIXTURE_NAMES = [
   'partial', // blobless clone (--filter=blob:none) of `conflicts`: only the checked-out files' contents are local
   'partialBare', // bare blobless clone of `people`: no file contents at all, not even HEAD's .mailmap
   'blame', // a file over 200 days: rename, merge, a function moved in from another file, a reindent in .git-blame-ignore-revs
+  'stats', // five months by four people (one via .mailmap): lockfile and dist/ changes, a binary file, a rename, merges, a squash commit, an unmerged branch
 ] as const;
 export type FixtureName = (typeof FIXTURE_NAMES)[number];
 
@@ -174,6 +175,7 @@ export function buildFixtures(rootDir: string): Fixtures {
       partial: buildPartialClone(ctx, conflicts, 'partial'),
       partialBare: buildPartialClone(ctx, people, 'partial-bare.git', { bare: true }),
       blame: buildBlame(ctx).result(),
+      stats: buildStats(ctx).result(),
     },
   };
 }
@@ -642,6 +644,77 @@ function buildBlame(ctx: Context): RepoBuilder {
     label: 'head',
     files: { 'src/cart.ts': cartModule({ ...moved, indent: 4, clamp: true }) },
   });
+  return r;
+}
+
+/**
+ * PLAN §8 Stats. On main, merges left out: 17 commits (bob 5, alice 4 of which one under her old
+ * identity, carol 5, zoë 3); bob's "Update dependencies" changes only the lockfile. Excluded paths:
+ * the lockfile and dist/ (+70 lines in all). A binary logo, a rename that changes one line, a deletion,
+ * two merges (one Bitbucket-style), a squash commit (`(#12)`), a v1.0.0 tag and an unmerged branch
+ * with one more commit. Most commits are at 09:00 UTC; bob's "Tune cache" is 22:00 on his clock.
+ */
+function buildStats(ctx: Context): RepoBuilder {
+  const r = init(ctx, 'stats');
+  r.commit('Initial commit', {
+    by: 'bob',
+    at: T0,
+    label: 'root',
+    files: {
+      'README.md': '# Stats\n\nA small app.\n',
+      'src/app.ts': numberedLines('app', 10),
+      'package.json': numberedLines('pkg', 4),
+      'package-lock.json': numberedLines('lock', 20),
+      '.mailmap': 'Alice Smith <alice@example.com> alice <alice@old-laptop.local>\n',
+    },
+  });
+  r.commit('Add API client', { by: 'alice', at: T0 + DAY + 2 * HOUR, label: 'client', files: { 'src/api/client.ts': numberedLines('client', 15) } });
+  r.commit('Update dependencies', { by: 'bob', at: T0 + 2 * DAY, label: 'lockfile-only', files: { 'package-lock.json': numberedLines('lock', 24) } });
+  r.commit('Build the app', {
+    by: 'carol',
+    at: T0 + 3 * DAY,
+    label: 'mixed',
+    files: { 'src/app.ts': numberedLines('app', 12), 'dist/app.js': numberedLines('dist', 40) },
+  });
+  r.commit('Add logo', { by: 'zoe', at: T0 + 5 * DAY + 3 * HOUR, label: 'binary', files: { 'assets/logo.png': fakePng(3) } });
+
+  r.branch('feature/login');
+  r.commit('Login form', { by: 'alice', at: T0 + 8 * DAY, label: 'login-form', files: { 'src/login.ts': numberedLines('login', 8) } });
+  r.commit('Login API', { by: 'aliceOld', at: T0 + 9 * DAY, label: 'old-identity', files: { 'src/api/login.ts': numberedLines('session', 6) } });
+  r.switch('main');
+  r.commit('Fix README typo', { by: 'bob', at: T0 + 9 * DAY + 5 * HOUR, label: 'typo', files: { 'README.md': '# Stats\n\nA small web app.\n' } });
+  r.merge(['feature/login'], "Merge branch 'feature/login'", { by: 'bob', at: T0 + 11 * DAY, label: 'merge-login' });
+
+  r.commit('Add helpers', { by: 'carol', at: T0 + 15 * DAY, label: 'helpers', files: { 'src/util.ts': numberedLines('util', 20) } });
+  r.commit('Move helpers to lib', {
+    by: 'carol',
+    at: T0 + 16 * DAY,
+    label: 'rename',
+    files: { 'src/util.ts': null, 'src/lib/util.ts': numberedLines('util', 21) },
+  });
+  r.commit('Add search (#12)', { by: 'zoe', at: T0 + 30 * DAY, label: 'squash', files: { 'src/search.ts': numberedLines('search', 30) } });
+
+  r.branch('feature/cart');
+  r.commit('Cart model', { by: 'carol', at: T0 + 40 * DAY, label: 'cart-model', files: { 'src/cart/model.ts': numberedLines('model', 12) } });
+  r.commit('Cart page', { by: 'carol', at: T0 + 45 * DAY, label: 'cart-page', files: { 'src/cart/page.ts': numberedLines('page', 9) } });
+  r.switch('main');
+  r.merge(['feature/cart'], 'Merged in feature/cart (pull request #4)', { by: 'alice', at: T0 + 50 * DAY, label: 'merge-cart' });
+
+  // Monday 22:00 on bob's clock (UTC-5): Tuesday 03:00 UTC.
+  r.commit('Tune cache', { by: 'bob', at: T0 + 63 * DAY + 18 * HOUR, label: 'late', files: { 'src/app.ts': numberedLines('app', 15) } });
+  r.commit('Release 1.0', {
+    by: 'bob',
+    at: T0 + 100 * DAY,
+    label: 'release',
+    files: { 'package.json': numberedLines('pkg', 5), 'package-lock.json': numberedLines('lock', 30) },
+  });
+  r.tag('v1.0.0', { message: 'Release 1.0', by: 'bob', at: T0 + 100 * DAY + HOUR });
+  r.commit('Remove search', { by: 'zoe', at: T0 + 101 * DAY, label: 'remove', files: { 'src/search.ts': null } });
+
+  r.branch('feature/wip');
+  r.commit('WIP: export', { by: 'zoe', at: T0 + 120 * DAY, label: 'wip', files: { 'src/export.ts': numberedLines('export', 5) } });
+  r.switch('main');
+  r.commit('Polish API errors', { by: 'alice', at: T0 + 150 * DAY, label: 'head', files: { 'src/api/client.ts': numberedLines('client', 18) } });
   return r;
 }
 

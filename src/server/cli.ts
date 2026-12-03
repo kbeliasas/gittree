@@ -28,6 +28,7 @@ import { Scanner } from './repos/scan.ts';
 import { historyPath, homePath } from './routes/cli.ts';
 import { randomSecret, Session } from './security/session.ts';
 import { defaultConfigDir, readSettings } from './settings/settings.ts';
+import { defaultCacheDir } from './stats/store.ts';
 import { startServer } from './start.ts';
 import { VERSION } from './version.ts';
 
@@ -119,6 +120,7 @@ async function main(argv: string[]): Promise<number | undefined> {
       registry,
       session: new Session({ next }),
       configDir,
+      cacheDir: defaultCacheDir(),
       webRoot,
       listenPort,
       logRequests: values.verbose,

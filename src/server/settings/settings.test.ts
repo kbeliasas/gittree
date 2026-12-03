@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { DEFAULT_EXCLUDED_PATHS } from '../../shared/api.ts';
 import { CONFIG_FILE, defaultConfigDir, readSettings } from './settings.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'gittree-settings-'));
@@ -34,8 +35,21 @@ describe('readSettings', () => {
       jira: { baseUrl: null, projectKeys: [] },
       scanRoots: [],
       staleness: { agingAfterDays: 30, staleAfterDays: 90 },
+      stats: { excludedPaths: [...DEFAULT_EXCLUDED_PATHS] },
       problems: [],
     });
+  });
+
+  it('reads excluded paths, skipping the ones it can’t use; an empty list excludes nothing', async () => {
+    const read = async (stats: unknown) => readSettings(folder(JSON.stringify({ stats })));
+    expect((await read({ excludedPaths: [' *.lock ', 'dist/', '*.lock', ''] })).stats).toEqual({ excludedPaths: ['*.lock', 'dist/'] });
+    expect((await read({ excludedPaths: [] })).stats).toEqual({ excludedPaths: [] });
+    expect((await read({})).stats).toEqual({ excludedPaths: [...DEFAULT_EXCLUDED_PATHS] });
+    const invalid = await read({ excludedPaths: ['!keep.lock', 3, 'docs/'] });
+    expect(invalid.stats).toEqual({ excludedPaths: ['docs/'] });
+    expect(invalid.problems).toEqual([expect.stringContaining('"!keep.lock"'), expect.stringContaining('3: it isn’t text')]);
+    expect((await read({ excludedPaths: 'dist/' })).problems).toEqual([expect.stringContaining('should be a list')]);
+    expect((await read([])).problems).toEqual([expect.stringContaining('"stats" should be an object')]);
   });
 
   it('reads staleness thresholds, keeping the defaults for what is invalid', async () => {

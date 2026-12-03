@@ -4,15 +4,19 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import {
+  DEFAULT_EXCLUDED_PATHS,
   DEFAULT_STALENESS,
+  MAX_EXCLUDED_PATHS,
   MAX_SCAN_ROOTS,
   MAX_STALENESS_DAYS,
   type JiraSettings,
   type SettingsResponse,
   type StalenessSettings,
+  type StatsSettings,
 } from '../../shared/api.ts';
 import { trimSlashes } from '../../shared/paths.ts';
 import { isFullPath } from '../fs/paths.ts';
+import { patternProblem } from '../stats/exclude.ts';
 
 /**
  * gittree's settings folder (PLAN §8): `$XDG_CONFIG_HOME/gittree`, else
@@ -72,6 +76,7 @@ export async function readSettings(configDir: string): Promise<SettingsResponse>
     jira: { baseUrl: null, projectKeys: [] },
     scanRoots: [],
     staleness: { ...DEFAULT_STALENESS },
+    stats: { excludedPaths: [...DEFAULT_EXCLUDED_PATHS] },
     problems,
   };
   if (file.text === null) return settings;
@@ -90,7 +95,31 @@ export async function readSettings(configDir: string): Promise<SettingsResponse>
   if (config.jira !== undefined) settings.jira = readJira(config.jira, problems);
   if (config.scanRoots !== undefined) settings.scanRoots = readScanRoots(config.scanRoots, problems);
   if (config.staleness !== undefined) settings.staleness = readStaleness(config.staleness, problems);
+  if (config.stats !== undefined) settings.stats = readStats(config.stats, problems);
   return settings;
+}
+
+/** `stats.excludedPaths`: patterns that can't be used are skipped and named; an empty list excludes nothing. */
+function readStats(value: unknown, problems: string[]): StatsSettings {
+  const stats: StatsSettings = { excludedPaths: [...DEFAULT_EXCLUDED_PATHS] };
+  if (!isObject(value)) {
+    problems.push('"stats" should be an object with "excludedPaths".');
+    return stats;
+  }
+  if (value.excludedPaths === undefined) return stats;
+  if (!Array.isArray(value.excludedPaths)) {
+    problems.push('"stats.excludedPaths" should be a list of patterns such as ["*.lock", "dist/"].');
+    return stats;
+  }
+  const patterns: string[] = [];
+  for (const item of value.excludedPaths) {
+    const pattern = typeof item === 'string' ? item.trim() : null;
+    const problem = pattern === null ? 'isn’t text' : patternProblem(pattern);
+    if (problem) problems.push(`Ignored the excluded path ${JSON.stringify(item)}: it ${problem}.`);
+    else if (pattern !== '' && !patterns.includes(pattern!)) patterns.push(pattern!);
+  }
+  if (patterns.length > MAX_EXCLUDED_PATHS) problems.push(`Only the first ${MAX_EXCLUDED_PATHS} excluded paths are used.`);
+  return { excludedPaths: patterns.slice(0, MAX_EXCLUDED_PATHS) };
 }
 
 const STALENESS_FIELDS = ['agingAfterDays', 'staleAfterDays'] as const;
