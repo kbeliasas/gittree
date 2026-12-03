@@ -142,8 +142,11 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   parent, or see only the conflict resolutions.
 - **Show in History** searches History for every name the file had, so you see where its commits sit in the
   graph, and where other branches changed it too.
-- Pick a file or folder with the finder (⌘P), the **History** button next to a changed file in History, or the
-  ⌘K palette. A link opens the file at that commit on its hosting service.
+- **Browse the files:** a tree beside the history lists the folders and files of the commit you're looking at.
+  Click a folder to open it and a file for its history; a folder's **History** button lists the commits that
+  changed something inside it. **Filter files** narrows the tree to matching names (`api/lo`: matching paths).
+- Or pick a file or folder with the finder (⌘P), the **History** button next to a changed file in History, or
+  the ⌘K palette. A link opens the file at that commit on its hosting service.
 
 ### Branches
 
@@ -347,8 +350,9 @@ the milestone it arrives in. The header shows the repository (click its name to 
    type the path of another one.
 10. **Jump anywhere.** Press ⌘K and type a few letters of a branch, tag, commit, file or repository, or of an
     action such as First-parent.
-11. **Follow a file.** Hover a changed file and click **History**, or press ⌘P and type its name: the Files view
-    lists its commits, and blame shows who last changed each line. Click a commit in the blame for its change.
+11. **Follow a file.** Hover a changed file and click **History**, press ⌘P and type its name, or browse to it in
+    the **Files** view's tree: the Files view lists its commits, and blame shows who last changed each line.
+    Click a commit in the blame for its change.
 
 ### The Branches view
 
@@ -362,12 +366,15 @@ it in History.
 
 ### The Files view
 
-**Files** in the left column opens the finder: type part of a file's or folder's name and press Enter. On the left,
-the commits that changed it, newest first (j/k step through them); on the right, blame at the selected commit, or
-with **Diff** what it changed (a folder shows its changed files). The path above is clickable: each folder in it
-opens that folder's history. **Show in History** goes to History with the file's commits lit up, and a link opens
-the file on its hosting service. Opened from an older commit, the list ends at that commit; **go to HEAD** lists
-the newest commits again.
+**Files** in the left column shows the file tree of HEAD (or of the commit the view was opened from): click a
+folder to open it and a file for its history, hover a folder for its **History** button, or type in **Filter
+files** to narrow the tree; ⌘P finds a file or folder by name instead. The panel button above the tree hides it
+(gittree remembers), and the one left of the path brings it back. Next to the tree, the commits that changed the
+file, newest first (j/k step through them); on the right, blame at the selected commit, or with **Diff** what it
+changed (a folder shows its changed files). The path above is clickable: each folder in it opens that folder's
+history. **Show in History** goes to History with the file's commits lit up, and a link opens the file on its
+hosting service. Opened from an older commit, the list ends at that commit and the tree shows that commit's files;
+**go to HEAD** lists the newest commits again.
 
 In blame, each commit is named once beside its lines, with its subject below; hover it to light up all its lines.
 Click it for its change to those lines, or **↶** to blame the version before it. Click line numbers to pick lines
@@ -413,7 +420,7 @@ The Files view (`/r/<repo-id>/files`):
 
 | Parameter | Meaning |
 |---|---|
-| `path` | The file or folder, such as `src/app.ts`. Without it, the view opens the finder |
+| `path` | The file or folder, such as `src/app.ts`. Without it, the view shows the file tree to pick one from |
 | `at` | Full hash of the commit the history goes up to. Default: HEAD (following it as it moves) |
 | `sel` | Selected commit of the history: a full or abbreviated hash. Default: the newest |
 | `parent` | For a merge: compare with parent `2`, `3`, …, or `cc` for its conflict resolutions |
@@ -473,7 +480,11 @@ In the Files view:
 | <kbd>↓</kbd> <kbd>↑</kbd> <kbd>PageDown</kbd> <kbd>PageUp</kbd> <kbd>Home</kbd> <kbd>End</kbd> | The same, while the list has the focus |
 | <kbd>⌘</kbd> <kbd>F</kbd> (<kbd>Ctrl</kbd> <kbd>F</kbd>) | Find in the blamed file |
 | <kbd>Enter</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd>, or <kbd>⌘</kbd> <kbd>G</kbd> and <kbd>F3</kbd> | Next / previous match |
-| <kbd>Esc</kbd> | Close the find bar; in the blame, clear the picked lines |
+| <kbd>Esc</kbd> | Close the find bar; in the blame, clear the picked lines; in **Filter files**, clear it |
+| <kbd>↓</kbd> <kbd>↑</kbd> <kbd>PageDown</kbd> <kbd>PageUp</kbd> <kbd>Home</kbd> <kbd>End</kbd> | In the file tree (while it has the focus): move |
+| <kbd>→</kbd> <kbd>←</kbd> | In the file tree: open / close a folder; → on an open folder goes into it, ← elsewhere goes to the folder above |
+| <kbd>Enter</kbd> | In the file tree: the file's or folder's history; in **Filter files**: into the tree, at the first match (also <kbd>↓</kbd>) |
+| <kbd>Space</kbd> | In the file tree: open or close a folder, or show a file's history (as a click does) |
 
 In the Branches view:
 
@@ -524,6 +535,9 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click a changed file | Open its diff |
 | Hover a changed file and click **History**, or **History** above a diff | List the file's commits in the Files view |
 | Click a folder in the Files view's path | List the commits that changed something in it |
+| Click a folder in the Files view's tree | Open or close it |
+| Hover a folder in the tree and click **History** | List the commits that changed something in it |
+| Click a file in the Files view's tree | List its commits |
 | Click **Show in History** in the Files view | Search History for the file's commits, under every name it had |
 | Click a commit in blame | Show its change, scrolled to those lines |
 | Click **↶** next to a commit in blame | Blame the file as it was before that change |
@@ -780,7 +794,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M3 Search & focus | A search bar (`author:`, `jira:`, `path:`, `content:`, `regex:`, dates, refs, negation, suggestions) that dims or hides non-matching commits, a Jira ticket list; branch picks, First-parent and Topology only views |
 | ✅ | M4 Repos & fetch | Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh; Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree; the Cmd+K palette |
 | ✅ | M5 Branches | The Branches view: one row per branch with ahead/behind counts, merged and maybe merged (rebased, cherry-picked, squash-merged), upstream state and active/aging/stale (thresholds in Settings), filters and sorting, another base branch, copyable delete commands for one branch or several, links to the hosting service |
-| ✅ | M6 File history & blame | The Files view: a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History; blame tinted by age, a commit's change from its lines, blame before a change, `.git-blame-ignore-revs`, whitespace and moved lines; line history, find in file, links to the hosting service with line anchors |
+| ✅ | M6 File history & blame | The Files view: a file tree with a filter and a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History; blame tinted by age, a commit's change from its lines, blame before a change, `.git-blame-ignore-revs`, whitespace and moved lines; line history, find in file, links to the hosting service with line anchors |
 | | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |
 | | M8 Polish | Dark-mode pass, empty and error states, performance budget |
 
