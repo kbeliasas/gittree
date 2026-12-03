@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, inject, it } from 'vitest';
 
-import type { SettingsUpdate } from '../../shared/api.ts';
+import { DEFAULT_EXCLUDED_PATHS, type SettingsUpdate } from '../../shared/api.ts';
 import { CONFIG_FILE, readSettings } from './settings.ts';
 import { addScanRoot, saveSettings } from './update.ts';
 
@@ -27,6 +27,7 @@ const update = (revision: string, patch: Partial<Omit<SettingsUpdate, 'revision'
   jira: { baseUrl: null, projectKeys: [] },
   scanRoots: [],
   staleness: { agingAfterDays: 30, staleAfterDays: 90 },
+  stats: { excludedPaths: [...DEFAULT_EXCLUDED_PATHS] },
   ...patch,
 });
 
@@ -61,6 +62,30 @@ describe('saveSettings', () => {
     const dir = folder(JSON.stringify({ jira: { baseUrl: 'https://x.example', projectKeys: ['SHOP'] }, scanRoots: ['~/code'], theme: 'dark' }));
     await saveSettings(dir, update((await readSettings(dir)).revision), home);
     expect(JSON.parse(fileOf(dir))).toEqual({ theme: 'dark' });
+  });
+
+  it('writes excluded paths that differ from the defaults, and removes them when they are back', async () => {
+    const dir = folder(JSON.stringify({ stats: { note: 'mine' } }));
+    let saved = await saveSettings(dir, update((await readSettings(dir)).revision, { stats: { excludedPaths: [' *.lock', '', 'dist/', '*.lock'] } }), home);
+    expect(saved.stats).toEqual({ excludedPaths: ['*.lock', 'dist/'] });
+    expect(JSON.parse(fileOf(dir))).toEqual({ stats: { note: 'mine', excludedPaths: ['*.lock', 'dist/'] } });
+    saved = await saveSettings(dir, update(saved.revision, { stats: { excludedPaths: [] } }), home);
+    expect(saved.stats).toEqual({ excludedPaths: [] });
+    expect(JSON.parse(fileOf(dir))).toEqual({ stats: { note: 'mine', excludedPaths: [] } });
+    saved = await saveSettings(dir, update(saved.revision), home);
+    expect(saved.stats).toEqual({ excludedPaths: [...DEFAULT_EXCLUDED_PATHS] });
+    expect(JSON.parse(fileOf(dir))).toEqual({ stats: { note: 'mine' } });
+  });
+
+  it('refuses excluded paths it can’t use, naming each', async () => {
+    const dir = folder();
+    await expect(saveSettings(dir, update('none', { stats: { excludedPaths: ['ok/', '!keep', '#note'] } }), home)).rejects.toMatchObject({
+      code: 'invalid_settings',
+      fields: { 'stats.excludedPaths': expect.stringMatching(/^!keep starts with “!”.*; #note starts with “#”.*\.$/) },
+    });
+    await expect(
+      saveSettings(dir, update('none', { stats: { excludedPaths: Array.from({ length: 101 }, (_, i) => `p${i}`) } }), home),
+    ).rejects.toMatchObject({ fields: { 'stats.excludedPaths': 'Use at most 100 patterns.' } });
   });
 
   it('writes staleness thresholds that differ from the defaults, and removes them when they are back', async () => {

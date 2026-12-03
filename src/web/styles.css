@@ -24,6 +24,20 @@
     /* Lines picked, traced or jumped to. */
     --line-mark: #fef3c7; /* amber-100 */
     --line-mark-edge: #f59e0b; /* amber-500 */
+
+    /* Stats (src/web/features/stats): one hue for commits, lines added and removed checked as a pair
+       for color vision deficiencies (dataviz validator: CVD ΔE 8.6 light, 9.6 dark), a blue ramp for
+       the calendar (0 = no commits), and hairline chrome. */
+    --chart-commits: #2a78d6;
+    --chart-added: #059669; /* emerald-600 */
+    --chart-removed: #dc2626; /* red-600 */
+    --chart-grid: #e4e4e7; /* zinc-200 */
+    --chart-axis: #a1a1aa; /* zinc-400 */
+    --heat-0: #ececef;
+    --heat-1: #b7d3f6;
+    --heat-2: #6da7ec;
+    --heat-3: #2a78d6;
+    --heat-4: #184f95;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -46,6 +60,17 @@
       --age-old: #3f3f46; /* zinc-700 */
       --line-mark: #422006; /* amber-950 */
       --line-mark-edge: #d97706; /* amber-600 */
+
+      --chart-commits: #3987e5;
+      --chart-added: #059669;
+      --chart-removed: #ef4444; /* red-500 */
+      --chart-grid: #27272a; /* zinc-800 */
+      --chart-axis: #52525b; /* zinc-600 */
+      --heat-0: #1c1c20;
+      --heat-1: #104281;
+      --heat-2: #1c5cab;
+      --heat-3: #3987e5;
+      --heat-4: #86b6ef;
     }
   }
 

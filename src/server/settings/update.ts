@@ -1,10 +1,20 @@
 import { realpath, stat } from 'node:fs/promises';
 
-import { DEFAULT_STALENESS, MAX_SCAN_ROOTS, MAX_STALENESS_DAYS, type SettingsResponse, type SettingsUpdate, type StalenessSettings } from '../../shared/api.ts';
+import {
+  DEFAULT_EXCLUDED_PATHS,
+  DEFAULT_STALENESS,
+  MAX_EXCLUDED_PATHS,
+  MAX_SCAN_ROOTS,
+  MAX_STALENESS_DAYS,
+  type SettingsResponse,
+  type SettingsUpdate,
+  type StalenessSettings,
+} from '../../shared/api.ts';
 import { HttpError } from '../errors.ts';
 import { writeFileAtomic } from '../fs/atomic.ts';
 import { trimSlashes } from '../../shared/paths.ts';
 import { expandHome, isFullPath, tildify } from '../fs/paths.ts';
+import { patternProblem } from '../stats/exclude.ts';
 import { isObject, parseDays, parseHttpUrl, PROJECT_KEY, readConfigFile, readSettings, type ConfigFile } from './settings.ts';
 
 /** A form field's problem, keyed like the field ("jira.baseUrl", "scanRoots.2"). */
@@ -21,6 +31,7 @@ export async function saveSettings(configDir: string, update: SettingsUpdate, ho
   const projectKeys = checkProjectKeys(update.jira.projectKeys, fields);
   const scanRoots = await checkScanRoots(update.scanRoots, home, fields);
   const staleness = checkStaleness(update.staleness, fields);
+  const excludedPaths = checkExcludedPaths(update.stats.excludedPaths, fields);
   if (Object.keys(fields).length > 0) {
     throw new HttpError(400, 'invalid_settings', 'Some settings need fixing before they can be saved.', fields);
   }
@@ -41,6 +52,11 @@ export async function saveSettings(configDir: string, update: SettingsUpdate, ho
     setOrDelete(kept, field, staleness[field] === DEFAULT_STALENESS[field] ? null : staleness[field]);
   }
   setOrDelete(config, 'staleness', Object.keys(kept).length > 0 ? kept : null);
+  // The excluded paths only when they differ from the defaults: an empty list (nothing excluded) does.
+  const stats = isObject(config.stats) ? { ...config.stats } : {};
+  const defaults = excludedPaths.length === DEFAULT_EXCLUDED_PATHS.length && excludedPaths.every((pattern, i) => pattern === DEFAULT_EXCLUDED_PATHS[i]);
+  setOrDelete(stats, 'excludedPaths', defaults ? null : excludedPaths);
+  setOrDelete(config, 'stats', Object.keys(stats).length > 0 ? stats : null);
   await writeConfig(file, config);
   return readSettings(configDir);
 }
@@ -102,6 +118,21 @@ function checkStaleness(values: SettingsUpdate['staleness'], fields: FieldErrors
     return { ...DEFAULT_STALENESS };
   }
   return { agingAfterDays: aging, staleAfterDays: stale };
+}
+
+/** The patterns in the order typed, blank ones and repeats dropped; one message names those that can't be used. */
+function checkExcludedPaths(values: readonly string[], fields: FieldErrors): string[] {
+  const patterns: string[] = [];
+  const problems: string[] = [];
+  for (const value of values) {
+    const pattern = value.trim();
+    const problem = patternProblem(pattern);
+    if (problem) problems.push(`${pattern.length > 40 ? `${pattern.slice(0, 40)}…` : pattern} ${problem}`);
+    else if (pattern !== '' && !patterns.includes(pattern)) patterns.push(pattern);
+  }
+  if (problems.length > 0) fields['stats.excludedPaths'] = `${problems.join('; ')}.`;
+  else if (patterns.length > MAX_EXCLUDED_PATHS) fields['stats.excludedPaths'] = `Use at most ${MAX_EXCLUDED_PATHS} patterns.`;
+  return patterns;
 }
 
 async function checkScanRoots(values: readonly string[], home: string, fields: FieldErrors): Promise<string[]> {

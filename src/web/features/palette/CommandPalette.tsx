@@ -126,7 +126,7 @@ function PaletteDialog({ mode }: { mode: PaletteMode }) {
       idle: true,
       run,
     });
-    if (!repoId) return [action('settings', 'Settings', 'Scan roots, Jira and branch staleness', () => void navigate({ to: '/settings' }))];
+    if (!repoId) return [action('settings', 'Settings', 'Scan roots, Jira, branch staleness and paths stats leave out', () => void navigate({ to: '/settings' }))];
     const list: Candidate[] = [];
     if (info.data && info.data.remotes.length > 0) {
       list.push(
@@ -171,7 +171,12 @@ function PaletteDialog({ mode }: { mode: PaletteMode }) {
       action('branches-view', 'Branches view', 'Stale, merged and gone branches, and the commands that delete them', () =>
         void navigate({ to: '/r/$repoId/branches', params: { repoId } }),
       ),
-      action('settings', 'Settings', 'Scan roots, Jira and branch staleness', () => void navigate({ to: '/r/$repoId/settings', params: { repoId } })),
+      action('stats-view', 'Stats view', 'Who commits when: contributors over time, a calendar and a punch card', () =>
+        void navigate({ to: '/r/$repoId/stats', params: { repoId } }),
+      ),
+      action('settings', 'Settings', 'Scan roots, Jira, branch staleness and paths stats leave out', () =>
+        void navigate({ to: '/r/$repoId/settings', params: { repoId } }),
+      ),
     );
     return list;
     // toHistory and select only read what the dependencies cover.

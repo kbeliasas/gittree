@@ -2,10 +2,14 @@
 name: repos-and-instance
 description: gittree's own files (config.json, recents.json, server.json), single-instance hand-off and --new, and how tests and previews must work around them (scratch folders, --new, folders inside a repo)
 keywords: [single-instance, server.json, recents, config.json, scan-roots, handoff, --new, previews, e2e, scratch, tempConfigDir, settings, revision, launch.json]
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 ### Rule / Fact
+- Stats keep each commit's changes in the cache folder (`defaultCacheDir()`: `$XDG_CACHE_HOME/gittree`, else
+  `~/.cache/gittree`), `changes/<repo id>.json`, mode 600; `createApp` without `cacheDir` keeps them in memory
+  (tests). E2E `startGittree` and every launch.json preview set `XDG_CACHE_HOME` under the fixtures' `.home`, so
+  they never write the user's cache.
 - gittree keeps three files in its settings folder (`defaultConfigDir()`, always absolute): `config.json` (written
   only by Settings' Save or "Add as a scan root", keeping unknown keys, refused when the revision changed),
   `recents.json` (touched whenever a repo opens, also by every CLI start) and `server.json` (mode 600, written by a

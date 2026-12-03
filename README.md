@@ -5,10 +5,10 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 
 ![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
 
-> **Status:** early development (v0.1.0). The History, Branches and Files views (commit graph, search, graph
-> views, commit details and diffs; stale, merged and gone branches; a file's or folder's history, blame and line
-> history) work, and so do Fetch, Settings, switching between repositories and the Cmd+K palette. Stats comes
-> next; see the [roadmap](#roadmap).
+> **Status:** early development (v0.1.0). The History, Branches, Files and Stats views (commit graph, search,
+> graph views, commit details and diffs; stale, merged and gone branches; a file's or folder's history, blame and
+> line history; contributors over time and activity) work, and so do Fetch, Settings, switching between
+> repositories and the Cmd+K palette. File hotspots and merge habits come next; see the [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -174,6 +174,29 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   page there, to check its pull request.
 - Counted in the browser from the loaded history; only the "maybe merged" checks run git.
 
+### Stats
+
+- **Who works on what, and when?** The Stats view counts the commits of the default branch (or another branch, a
+  tag, or every branch and tag) in the last 12 months (or the last 3 or 6, a calendar year, or all of the
+  history). Merges don't count: the commits they bring in count themselves.
+- Headline numbers: commits, people, lines added and removed, and days with commits.
+- **Contributors over time:** everyone's commits per week (or month), then a row per person on one shared scale,
+  busiest first, so you see who was active when. **Lines** shows lines added (up, green) and removed (down, red)
+  instead. People are grouped by name after `.mailmap`, so someone who committed under another name or email
+  counts once when the repository's `.mailmap` says so.
+- **Activity:** a calendar with a square per day, darker for more commits, and a punch card of weekdays and hours
+  on each author's own clock (from their commits' time zones): who commits at night, or at weekends.
+- **Every column, day and name links to History** with the matching search (`author:`, `after:`, `before:`,
+  `merges:none`), showing only those commits, on the same branch. Hover or focus anything for its numbers; the
+  arrow keys move between columns and days; **Table** shows a chart's numbers as a table.
+- **Excluded paths:** lines changed in lockfiles, build output (`dist/`, `build/`), vendored code, minified files
+  and source maps don't count. The patterns are yours to change in Settings, much like `.gitignore`'s; **Count them
+  too** includes them for a moment. A commit that changed nothing else still counts, without lines.
+- The first visit counts what each commit changed (`git diff-tree --numstat`, renames detected), with progress,
+  and keeps the counts in gittree's cache folder; later visits, other ranges and other branches only add up. A
+  partial clone without the file contents counts commits and files but no lines, and a shallow clone's oldest
+  commits count without their changes.
+
 ### Jira links
 
 - Issue keys in commit messages and branch names (`feature/SHOP-123-login`) are picked up, and become links once
@@ -202,8 +225,9 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - A folder that isn't a repository but holds some can become a **scan root** with one click, so all of its
   repositories are listed. **Recent** keeps the last 20; ✕ takes one off the list (the repository stays where it
   is).
-- **Settings** (in the left column, or from the home page) edits your scan roots, Jira settings and when branches
-  count as aging or stale, saved to `config.json` (see [Configuration](#configuration)).
+- **Settings** (in the left column, or from the home page) edits your scan roots, Jira settings, when branches
+  count as aging or stale, and which paths Stats leave out, saved to `config.json` (see
+  [Configuration](#configuration)).
 - Running `gittree` again while it runs opens the repository in the running gittree, in a new tab, instead of
   starting a second server. Outside a repository, `gittree` opens the home page with your repositories.
 
@@ -212,7 +236,7 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - **⌘K** (Ctrl+K on Linux and Windows), or **Go to…** in the header, opens the palette. Type to go to a
   repository, a branch or tag, a commit (by hash or by words of its subject) or a file, or to run an action:
   Fetch, Reload, Date/Topo order, First-parent, Topology only, Branches… (the graph's branch picker), the
-  Branches view and Settings. A branch or tag selects
+  Branches and Stats views, and Settings. A branch or tag selects
   the commit it points at; Shift+Enter focuses the branch instead. A file opens its history in the Files view;
   Shift+Enter searches the history with `path:` instead. With nothing typed, the palette lists what you picked
   recently in this repository.
@@ -381,6 +405,15 @@ Click it for its change to those lines, or **↶** to blame the version before i
 (Shift+click for a range): **History of these lines** then lists the commits that changed them instead of the whole
 file's (the chip above the list goes back), and the hosting link points at them. ⌘F finds text in the file.
 
+### The Stats view
+
+**Stats** in the left column counts the default branch's commits of the last 12 months. Above the charts, pick
+another **Range** (the last 3 or 6 months, all time, or a year) or **Branch** (or every branch and tag);
+**Excluding 14 patterns** lists the paths that don't count, says what they left out, and has **Count them too**.
+Under **Contributors over time**, switch between **Commits** and **Lines**, and between **Weeks** and
+**Months**; the rows below everyone's are the people, busiest first (**Show everyone** lists the rest). Click any
+column, day or name for those commits in History.
+
 ### URL parameters
 
 Every view has a link like `http://127.0.0.1:<port>/r/<repo-id>/history?sel=a0bf62b&file=src/app.ts`, where
@@ -431,6 +464,16 @@ The Files view (`/r/<repo-id>/files`):
 | `skip=0` | Blame doesn't skip the commits `.git-blame-ignore-revs` lists |
 | `lines` | Picked lines of the selected commit's version: `12`, or `10-20` |
 | `L` | Line history of lines `10-20` (of the version at `at`, or HEAD): the list shows the commits that changed them |
+
+The Stats view (`/r/<repo-id>/stats`):
+
+| Parameter | Meaning |
+|---|---|
+| `ref` | A branch or tag, such as `develop` or `v1.2.0`, or `*` for every branch and tag. Default: the default branch |
+| `range` | `3m`, `6m`, `all`, or a year such as `2025`. Default: the last 12 months |
+| `by` | `week` or `month`: a column per week or per month. Default: weeks for a year or less, months for longer |
+| `measure=lines` | Lines added and removed instead of commits |
+| `excl=0` | Count changes in the excluded paths too |
 
 ## Keyboard shortcuts
 
@@ -497,6 +540,15 @@ In the Branches view:
 | <kbd>Esc</kbd> | Clear the selection |
 | <kbd>/</kbd> | Go to the filter field; <kbd>Enter</kbd> or <kbd>↓</kbd> there goes back to the list |
 
+In the Stats view (one column, day or hour of a chart has the focus; <kbd>Tab</kbd> moves between charts):
+
+| Key | Action |
+|---|---|
+| <kbd>←</kbd> <kbd>→</kbd> | Previous / next column; in the calendar, the same weekday a week earlier / later; in the punch card, the hour before / after |
+| <kbd>↑</kbd> <kbd>↓</kbd> | In the calendar: the day before / after; in the punch card: the weekday above / below |
+| <kbd>Home</kbd> <kbd>End</kbd> | First / last column, day or hour |
+| <kbd>Enter</kbd> | Show the column's or day's commits in History |
+
 In the repository menu (click the repository's name in the header) and on the home page:
 
 | Key | Action |
@@ -552,11 +604,13 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click a column header in the Branches view | Sort by that column; click again to reverse |
 | Tick a branch's box in the Branches view (the header's box: every branch shown) | Pick it, for one set of delete commands |
 | Click ✕ next to a recent repository | Take it off the Recent list |
+| Click a column or a day in the Stats view | Show its commits in History (a person's row: theirs) |
+| Click a person's name in the Stats view | Show their commits in History |
 
 ## Configuration
 
-Open **Settings** in the left column (or from the home page) to edit your scan roots, Jira settings and branch
-staleness thresholds. They're
+Open **Settings** in the left column (or from the home page) to edit your scan roots, Jira settings, branch
+staleness thresholds and the paths Stats leave out. They're
 saved to `~/.config/gittree/config.json` (`$XDG_CONFIG_HOME/gittree/config.json` when `XDG_CONFIG_HOME` is set),
 never inside your repositories. gittree writes the file only when you save Settings or add a scan root, and keeps
 any other keys in it, so you can still edit it by hand: gittree reads it on every request, and Save won't
@@ -569,7 +623,8 @@ overwrite changes made to the file after the Settings page loaded it.
     "baseUrl": "https://your-company.atlassian.net",
     "projectKeys": ["SHOP", "OPS"]
   },
-  "staleness": { "agingAfterDays": 14, "staleAfterDays": 60 }
+  "staleness": { "agingAfterDays": 14, "staleAfterDays": 60 },
+  "stats": { "excludedPaths": ["*.lock", "dist/", "/docs/generated/"] }
 }
 ```
 
@@ -580,10 +635,14 @@ overwrite changes made to the file after the Settings page loaded it.
 | `jira.projectKeys` | Project keys to look for, as a list or one string (`"SHOP, OPS"`). Without them, gittree uses a generic pattern |
 | `staleness.agingAfterDays` | Days without commits before a branch is *aging* in the Branches view. Default: 30 |
 | `staleness.staleAfterDays` | Days without commits before a branch is *stale*; more than `agingAfterDays`. Default: 90 |
+| `stats.excludedPaths` | Paths whose changed lines Stats leave out, as patterns much like `.gitignore`'s: `*.lock` matches files anywhere, `dist/` folders anywhere, `/docs/api/` from the top folder, `**` any number of folders (no `!` or `#`). An empty list counts everything. Default: lockfiles (`*.lock`, `*-lock.json`, `*-lock.yaml`, `go.sum`, …), `dist/`, `build/`, `vendor/`, `*.min.*`, `*.map` |
 
 Invalid values in a hand-edited file are skipped rather than fatal, and Settings lists them. Next to
 `config.json`, gittree keeps `recents.json` (the last 20 repositories you opened) and, while it runs,
 `server.json` (its port, and a secret that lets a second `gittree` hand it a repository; readable only by you).
+
+Stats keep what each commit changed in `~/.cache/gittree` (`$XDG_CACHE_HOME/gittree` when set), one file per
+repository, readable only by you. It holds only what gittree can count again: delete it any time.
 
 ## Safety and security
 
@@ -603,12 +662,12 @@ gittree is designed to be safe to point at any repository on your machine.
 - In a partial clone (for example `git clone --filter=blob:none`), git would download missing file contents
   whenever a command needs them. gittree turns that off (`GIT_NO_LAZY_FETCH=1`): where contents aren't stored
   locally, a commit's file list and a file's history have no line counts or renames, diffs, blame and line history
-  say so and name the git command that would download them, and `content:` and `regex:` searches say they can't
-  run. This needs git 2.44 or newer; older
+  say so and name the git command that would download them, `content:` and `regex:` searches say they can't
+  run, and Stats count files but no lines. This needs git 2.44 or newer; older
   git ignores the setting and may still download them. In a bare partial clone, `.mailmap` may not be applied.
 - A test calls every endpoint on every fixture repository, partial clones included, and checks that no file in
   them changed: refs, index, working tree and object store stay byte-for-byte the same.
-- gittree's own files live in its settings folder (see [Configuration](#configuration)). Scanning the scan roots
+- gittree's own files live in its settings and cache folders (see [Configuration](#configuration)). Scanning the scan roots
   and suggesting folders while you type a path read folder names only.
 - The one exception is the **Fetch** button: `git fetch --all --prune`, which updates remote-tracking branches,
   tags and `FETCH_HEAD`, and nothing else; your branches, index and working tree stay as they are. It never
@@ -689,6 +748,14 @@ though gittree uses `.git-blame-ignore-revs` from the blamed commit, and fails w
 global setting (`git config --global --unset blame.ignoreRevsFile`), or set it only in repositories that have the
 file.
 
+**Stats take a while the first time.** gittree counts what every commit in the range changed once, with progress
+in the view, and keeps the counts; later visits and other ranges only add them up. Leaving the page stops the
+counting, and what was counted by then is kept.
+
+**Stats count no lines ("a partial clone without the file contents").** gittree doesn't download missing objects:
+it counts commits and files only. Fetching the contents (for example `git backfill` in git 2.49 or newer) and
+restarting gittree brings the lines back.
+
 **"Showing the newest 10,000 of N commits".** gittree loads at most 10,000 commits for now; older history isn't
 shown yet.
 
@@ -750,6 +817,7 @@ tests and handy for trying things out. `pnpm fixtures` builds them into `test/fi
 | `partial` | A blobless partial clone of `conflicts`: only the checked-out files' contents are stored locally |
 | `partial-bare.git` | A bare blobless clone of `people`: no file contents at all, not even `.mailmap` |
 | `blame` | A file changed by four people over 200 days: a rename, a merge, a function moved in from another file, one moved within it, and a reindent listed in `.git-blame-ignore-revs` |
+| `stats` | Five months of commits by four people (one under a second name, joined by `.mailmap`), with lockfile and `dist/` changes, a binary file, a rename, merges, a squash commit and an unmerged branch |
 
 The fixtures folder also holds a gittree config of its own (Jira base URL `https://jira.example.com`, keys `SHOP`
 and `OPS`). To use it instead of yours:
@@ -766,10 +834,10 @@ Test runs build their own copy in a temporary folder; `KEEP_FIXTURES=1 pnpm test
 src/
   shared/      zod schemas and API types used by both sides
   server/      CLI (and its hand-off to a running gittree), Fastify app, security guard, git runner and
-               parsers, repository registry (recents, scan roots), settings, routes
+               parsers, repository registry (recents, scan roots), settings, stats and their cache, routes
   web/         React app: graph layout worker, History view, search, commit details, diff viewer, fetch,
                repository menu and home page, Settings, Cmd+K palette and Cmd+P finder, Branches view, Files
-               view
+               view, Stats view and its charts
 test/
   fixtures/    builder for the fixture repositories
   graph/       lane-layout snapshots, one per fixture and graph order; the Branches view's counts against git's
@@ -795,7 +863,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M4 Repos & fetch | Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh; Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree; the Cmd+K palette |
 | ✅ | M5 Branches | The Branches view: one row per branch with ahead/behind counts, merged and maybe merged (rebased, cherry-picked, squash-merged), upstream state and active/aging/stale (thresholds in Settings), filters and sorting, another base branch, copyable delete commands for one branch or several, links to the hosting service |
 | ✅ | M6 File history & blame | The Files view: a file tree with a filter and a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History; blame tinted by age, a commit's change from its lines, blame before a change, `.git-blame-ignore-revs`, whitespace and moved lines; line history, find in file, links to the hosting service with line anchors |
-| | M7 Stats | Contributors over time, activity heatmap and punch card, file hotspots, merge habits |
+| ◐ | M7 Stats | Done: the Stats view with contributors over time (everyone and each person, commits or lines), an activity calendar and punch card, links into History, excluded paths in Settings. Next: file hotspots with each file's and folder's owners, branch and merge habits |
 | | M8 Polish | Dark-mode pass, empty and error states, performance budget |
 
 Not planned for v1: write actions other than fetch (checkout, branch, merge, …), comparing two arbitrary

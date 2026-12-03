@@ -33,7 +33,12 @@ export async function startGittree(repoDir: string | null, options: StartOptions
   const child = spawn(process.execPath, args, {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd: options.cwd,
-    env: { ...process.env, XDG_CONFIG_HOME: options.configHome ?? join(fixtures.root, FIXTURE_CONFIG_HOME) },
+    env: {
+      ...process.env,
+      XDG_CONFIG_HOME: options.configHome ?? join(fixtures.root, FIXTURE_CONFIG_HOME),
+      // Stats' counts go to the run's fixture folder, never to the user's ~/.cache.
+      XDG_CACHE_HOME: join(fixtures.root, '.home', '.cache'),
+    },
   });
   let output = '';
   const collect = (chunk: Buffer) => {

@@ -26,9 +26,12 @@ import { healthRoutes } from './routes/health.ts';
 import { repoRoutes } from './routes/repos.ts';
 import { searchRoutes } from './routes/search.ts';
 import { settingsRoutes } from './routes/settings.ts';
+import { statsRoutes } from './routes/stats.ts';
 import { installGuard } from './security/guard.ts';
 import { API_RATE_LIMIT, rateLimitOptions, type ApiRateLimit } from './security/rate-limit.ts';
 import type { Session } from './security/session.ts';
+import { ChangeCache } from './stats/store.ts';
+import type { StatsTuning } from './stats/stats.ts';
 import { registerWeb } from './web.ts';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from './zod.ts';
 
@@ -47,6 +50,13 @@ export interface AppOptions {
   session: Session;
   /** gittree's settings folder (holds config.json); see defaultConfigDir(). */
   configDir: string;
+  /**
+   * gittree's cache folder (what each commit changed, for Stats); see defaultCacheDir(). Absent or
+   * null: the counts are kept in memory only.
+   */
+  cacheDir?: string | null;
+  /** Stats batch sizes; tests make them small. */
+  statsTuning?: Partial<StatsTuning>;
   /** Folder with the built web app (index.html + assets); null serves an explanatory page instead. */
   webRoot: string | null;
   /** Port clients use, for the Host check. Defaults to the listening port; inject()-based tests set it. */
@@ -115,6 +125,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   branchRoutes(app, { git, registry });
   fileRoutes(app, { git, registry });
   fetchRoutes(app, { git, registry, timeoutMs: options.fetchTimeoutMs });
+  statsRoutes(app, { git, registry, configDir, cache: new ChangeCache(options.cacheDir ?? null), tuning: options.statsTuning });
   settingsRoutes(app, { configDir, registry });
   fsRoutes(app, { home: registry.home });
   await registerWeb(fastify, { webRoot: options.webRoot });

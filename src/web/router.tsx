@@ -11,6 +11,8 @@ import { RepoLayout } from './features/repo/RepoLayout.tsx';
 import { CommandPalette } from './features/palette/CommandPalette.tsx';
 import { HomePage } from './features/repos/HomePage.tsx';
 import { RepoSettingsView, SettingsPage } from './features/settings/SettingsView.tsx';
+import { validateStatsSearch } from './features/stats/search.ts';
+import { StatsView } from './features/stats/StatsView.tsx';
 import { healthQuery, queryClient, repoInfoQuery } from './lib/queries.ts';
 import { parseSearch, stringifySearch, validateHistorySearch } from './lib/search.ts';
 
@@ -85,6 +87,13 @@ const filesRoute = createRoute({
   component: FilesView,
 });
 
+const statsRoute = createRoute({
+  getParentRoute: () => repoRoute,
+  path: 'stats',
+  validateSearch: validateStatsSearch,
+  component: StatsView,
+});
+
 const repoSettingsRoute = createRoute({
   getParentRoute: () => repoRoute,
   path: 'settings',
@@ -94,7 +103,7 @@ const repoSettingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   settingsRoute,
-  repoRoute.addChildren([repoIndexRoute, historyRoute, branchesRoute, filesRoute, repoSettingsRoute]),
+  repoRoute.addChildren([repoIndexRoute, historyRoute, branchesRoute, filesRoute, statsRoute, repoSettingsRoute]),
 ]);
 
 export const router = createRouter({

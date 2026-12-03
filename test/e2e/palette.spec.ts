@@ -66,6 +66,7 @@ test('Cmd+K opens the palette with the actions; Esc closes it and gives the focu
     /^Turn on Topology only.*t$/,
     /^Branches….*b$/,
     /^Branches view/,
+    /^Stats view/,
     /^Settings/,
   ]);
   await page.keyboard.press('Escape');

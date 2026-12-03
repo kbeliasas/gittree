@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -78,6 +78,9 @@ const SAMPLES: Record<string, (sample: Sample) => SampleRequest[]> = {
       : [],
   'GET /api/repos/:id/line-history': ({ repo, head, text }) =>
     head && text ? [`/api/repos/${repo.id}/line-history?at=${head}&path=${encodeURIComponent(text)}&start=1&end=1`] : [],
+  // Counting lines reads file contents: partial clones count the files they changed, without lines.
+  // What was counted is written to gittree's cache folder (a scratch folder here), never a repository.
+  'GET /api/repos/:id/stats': ({ repo }) => [`/api/repos/${repo.id}/stats`, `/api/repos/${repo.id}/stats?ref=*&excl=0&since=0&until=4102444800`],
   'GET /api/repos/:id/diff': ({ repo, head, file }) =>
     head && file
       ? [`/api/repos/${repo.id}/diff?sha=${head}&path=${encodeURIComponent(file)}`, `/api/repos/${repo.id}/diff?sha=${head}&path=${encodeURIComponent(file)}&ws=1`]
@@ -106,7 +109,7 @@ beforeAll(async () => {
   writeFileSync(join(configDir, CONFIG_FILE), JSON.stringify({ scanRoots: [fixtures.root] }));
   t = await makeTestApp(
     dirs.filter((dir) => NO_LAZY_FETCH_SUPPORTED || !PARTIAL_CLONES.has(dir)),
-    { configDir },
+    { configDir, cacheDir: realpathSync(mkdtempSync(join(inject('scratch'), 'cache-'))) },
   );
   cookie = await signIn(t);
   samples = t.repos.map((repo) => {

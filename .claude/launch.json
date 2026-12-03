@@ -6,6 +6,7 @@
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/merges",
@@ -22,6 +23,7 @@
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/branches",
@@ -38,6 +40,7 @@
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/shallow",
@@ -54,6 +57,7 @@
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/files",
@@ -70,6 +74,7 @@
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/conflicts",
@@ -86,6 +91,7 @@
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/partial",
@@ -102,6 +108,7 @@
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
         "node",
         "dist/server/cli.js",
         "test/fixtures/.repos/blame",
@@ -112,6 +119,23 @@
       ],
       "port": 4796,
       "url": "http://127.0.0.1:4796"
+    },
+    {
+      "name": "gittree-stats",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
+        "node",
+        "dist/server/cli.js",
+        "test/fixtures/.repos/stats",
+        "--new",
+        "--no-open",
+        "--port",
+        "4797"
+      ],
+      "port": 4797,
+      "url": "http://127.0.0.1:4797"
     }
   ]
 }
