@@ -25,6 +25,7 @@ import { FileDiffView, ModeToggle, Notice } from '../diff/DiffPanel.tsx';
 import { useDiffMode, type DiffMode } from '../diff/mode.ts';
 import { openPalette } from '../palette/store.ts';
 import { BlameView, type BlameOptions } from './BlameView.tsx';
+import { FileTree, ShowTreeButton, useFileTreeShown } from './FileTree.tsx';
 import { HistoryList } from './HistoryList.tsx';
 import { formatLines, linesLabel, parseLines, type LineSpan } from './lines.ts';
 import { historyQueryFor, isInside, webUrlFor } from './links.ts';
@@ -38,26 +39,56 @@ const LINK = 'rounded px-1 text-sky-700 hover:bg-sky-50 hover:underline dark:tex
 type View = 'diff' | 'blame';
 
 /**
- * PLAN §8 Files view: a file's commits across renames (or a folder's), and what the selected one
- * changed or blame at it. The history goes up to `at` (HEAD unless another commit was picked); a
- * line history lists the commits that changed some of the file's lines instead.
+ * PLAN §8 Files view: the revision's file tree, a file's commits across renames (or a folder's),
+ * and what the selected one changed or blame at it. The history goes up to `at` (HEAD unless
+ * another commit was picked); a line history lists the commits that changed some of the file's
+ * lines instead.
  */
 export function FilesView() {
   const { repoId } = route.useParams();
   const search = route.useSearch();
+  const navigate = route.useNavigate();
   const { data: repo } = useSuspenseQuery(repoInfoQuery(repoId));
+  const [treeShown, showTree] = useFileTreeShown();
   const at = search.at ?? repo.head.sha;
   if (at === null) return <ViewMessage title="No commits yet">This repository has no commits, so it has no files yet.</ViewMessage>;
-  if (!search.path) return <PickPath />;
-  return <PathHistory repoId={repoId} repo={repo} at={at} path={search.path} search={search} />;
+
+  /** A file's or folder's history from the tree, up to the revision it lists; the open one stays as it is. */
+  const openPath = (path: string) => {
+    if (path === search.path) return;
+    void navigate({
+      search: (previous) =>
+        cleanFilesSearch({ ...previous, path, sel: undefined, file: undefined, parent: undefined, lines: undefined, L: undefined, view: undefined }),
+    });
+  };
+  const onShowTree = treeShown ? undefined : () => showTree(true);
+  return (
+    <div className="flex min-h-0 flex-1">
+      {treeShown && <FileTree repoId={repoId} at={at} path={search.path} onOpen={openPath} onHide={() => showTree(false)} />}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {search.path ? (
+          <PathHistory repoId={repoId} repo={repo} at={at} path={search.path} search={search} onShowTree={onShowTree} />
+        ) : (
+          <PickPath onShowTree={onShowTree} />
+        )}
+      </div>
+    </div>
+  );
 }
 
-function PickPath() {
-  // Arriving without a file: the finder opens right away.
-  useEffect(() => openPalette('files'), []);
+/** Arriving without a file: the tree is there to browse (it no longer opens the finder). */
+function PickPath({ onShowTree }: { onShowTree: (() => void) | undefined }) {
   return (
     <ViewMessage title="Pick a file or folder">
+      {!onShowTree && 'Browse the folders on the left. '}
       A file’s commits are listed across renames; a folder’s are the commits that changed something inside it.{' '}
+      {onShowTree && (
+        <>
+          <button type="button" className={LINK} onClick={onShowTree}>
+            Show the file tree
+          </button>{' '}
+        </>
+      )}
       <button type="button" className={LINK} onClick={() => openPalette('files')}>
         Find a file or folder ({FINDER_KEYS})
       </button>
@@ -91,7 +122,15 @@ function asListed(commit: LineHistoryCommit): FileHistoryCommit {
   };
 }
 
-function PathHistory(props: { repoId: string; repo: RepoInfo; at: string; path: string; search: FilesSearch }) {
+function PathHistory(props: {
+  repoId: string;
+  repo: RepoInfo;
+  at: string;
+  path: string;
+  search: FilesSearch;
+  /** The file tree is hidden: the toolbar offers it back. */
+  onShowTree: (() => void) | undefined;
+}) {
   const { repoId, repo, at, path, search } = props;
   const navigate = route.useNavigate();
   const history = useQuery(fileHistoryQuery(repoId, at, path));
@@ -259,6 +298,7 @@ function PathHistory(props: { repoId: string; repo: RepoInfo; at: string; path: 
         lines={anchored}
         onPath={(next) => openPath(next)}
         onHead={() => update({ at: undefined, sel: undefined, lines: undefined, L: undefined, view: undefined })}
+        onShowTree={props.onShowTree}
       />
       {body}
     </div>
@@ -278,14 +318,16 @@ function Toolbar(props: {
   lines: LineSpan | null;
   onPath(path: string): void;
   onHead(): void;
+  onShowTree: (() => void) | undefined;
 }) {
-  const { repoId, repo, at, path, folder, history, commit, lines, onPath, onHead } = props;
+  const { repoId, repo, at, path, folder, history, commit, lines, onPath, onHead, onShowTree } = props;
   const parts = path.split('/');
   // A deleted file is linked as it was just before.
   const linkSha = commit && (commit.status === 'deleted' ? commit.parents[0] : commit.sha);
   const web = repo.web;
   return (
     <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-3 py-1 text-xs dark:border-zinc-800">
+      {onShowTree && <ShowTreeButton onClick={onShowTree} />}
       <nav aria-label="Path" className="flex min-w-0 flex-wrap items-center gap-0.5 font-mono text-[13px]">
         {parts.map((part, i) => {
           const prefix = parts.slice(0, i + 1).join('/');

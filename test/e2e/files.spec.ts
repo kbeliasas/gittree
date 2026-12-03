@@ -5,10 +5,10 @@ import { NO_LAZY_FETCH_SUPPORTED } from '../helpers/git.ts';
 import { fixtures, startGittree, type Gittree } from './gittree.ts';
 
 /**
- * PLAN §11 E2E for M6: the Files view. A file's commits across renames, a folder's, the Cmd+P
- * finder, and the ways in and out: commit details, diffs, breadcrumbs, Show in History. Then blame
- * (the default for a file): showing a commit's change, blame before it, picked lines and their
- * history, find in file, the options, and line anchors on the hosting link.
+ * PLAN §11 E2E for M6: the Files view. A file's commits across renames, a folder's, the file tree,
+ * the Cmd+P finder, and the ways in and out: commit details, diffs, breadcrumbs, Show in History.
+ * Then blame (the default for a file): showing a commit's change, blame before it, picked lines
+ * and their history, find in file, the options, and line anchors on the hosting link.
  */
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -42,6 +42,14 @@ const showDiff = (page: Page) => change(page).getByRole('group', { name: 'Show' 
 const blameLine = (page: Page, line: number) => change(page).locator(`[data-blame-lines] [data-line="${line}"]`);
 const finder = (page: Page) => page.getByRole('dialog', { name: 'File finder' });
 const finderField = (page: Page) => finder(page).getByRole('combobox', { name: 'Find a file or folder' });
+const tree = (page: Page) => page.getByRole('tree', { name: 'Files' });
+const treeItem = (page: Page, path: string) => tree(page).locator(`[role=treeitem][data-tree-path="${path}"]`);
+/** The tree's rows as "  name" lines, two spaces per level (row texts would include folders' History buttons). */
+const treeRows = (page: Page) =>
+  tree(page)
+    .getByRole('treeitem')
+    .evaluateAll((items) => items.map((item) => `${'  '.repeat(Number(item.getAttribute('aria-level')) - 1)}${item.getAttribute('aria-label')}`));
+const treeFilter = (page: Page) => page.getByRole('searchbox', { name: 'Filter files' });
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key);
 
 /** Opens the finder with the shortcut (again, if the page was still starting). */
@@ -105,15 +113,24 @@ test.describe('files', () => {
     await expect(page.getByText('3 matches')).toBeVisible();
   });
 
-  test('the Files view without a file opens the finder; a folder lists the commits that changed it', async () => {
+  test('the Files view without a file shows the tree; a folder’s History button lists the commits that changed it', async () => {
     const { page } = s;
     await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Files' }).click();
-    await expect(finderField(page)).toBeFocused();
-    // Nothing typed: the top folder, folders first.
-    await expect(finder(page).getByRole('option').first()).toHaveText(/^assets\/.*folder$/);
-    await finderField(page).fill('legacy');
-    await finder(page).getByRole('option', { name: /^legacy\// }).click();
+    await expect(page.getByRole('heading', { name: 'Pick a file or folder' })).toBeVisible();
+    await expect(finder(page)).toBeHidden();
+    // The top folder, folders first; the folders opened for login.ts above are still open.
+    await expect
+      .poll(() => treeRows(page))
+      .toEqual(['assets', 'data', 'docs', 'legacy', 'odd', 'scripts', 'src', '  api', '    login.ts', '  日本語', 'with space', 'README.md']);
+    // A click opens a folder (the user's pick) without leaving the page.
+    await treeItem(page, 'legacy').click();
+    await expect(treeItem(page, 'legacy')).toHaveAttribute('aria-expanded', 'true');
+    await expect(treeItem(page, 'legacy/helpers.js')).toBeVisible();
+    expect(param(page, 'path')).toBeNull();
+    await treeItem(page, 'legacy').hover();
+    await treeItem(page, 'legacy').getByRole('button', { name: 'History of legacy/' }).click();
     await expect.poll(() => param(page, 'path')).toBe('legacy');
+    await expect(treeItem(page, 'legacy')).toHaveAttribute('aria-selected', 'true');
     await expect(commits(page)).toHaveCount(2);
     await expect(commits(page).nth(0)).toContainText('Delete format helper');
     await expect(commits(page).nth(0)).toContainText('1 file');
@@ -141,6 +158,82 @@ test.describe('files', () => {
     await expect.poll(() => param(page, 'path')).toBe('src');
     await expect(commits(page)).toHaveCount(3);
     await expect(commits(page).nth(1)).toContainText('1 file');
+  });
+
+  test('opening a file opens its folders in the tree; a click on another file shows its history', async () => {
+    const { page } = s;
+    await page.goto(`${s.base}/files?path=src%2Fapi%2Flogin.ts`);
+    await expect(treeItem(page, 'src/api/login.ts')).toHaveAttribute('aria-selected', 'true');
+    await expect
+      .poll(() => treeRows(page))
+      .toEqual(['assets', 'data', 'docs', 'legacy', 'odd', 'scripts', 'src', '  api', '    login.ts', '  日本語', 'with space', 'README.md']);
+    await treeItem(page, 'src/日本語').click();
+    await treeItem(page, 'src/日本語/ファイル.ts').click();
+    await expect.poll(() => param(page, 'path')).toBe('src/日本語/ファイル.ts');
+    await expect(commits(page)).toHaveCount(1);
+    await expect(treeItem(page, 'src/日本語/ファイル.ts')).toHaveAttribute('aria-selected', 'true');
+    // A click closes an open folder; Close all folders closes the rest.
+    await treeItem(page, 'src/api').click();
+    await expect(treeItem(page, 'src/api/login.ts')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close all folders' }).click();
+    await expect.poll(() => treeRows(page)).toEqual(['assets', 'data', 'docs', 'legacy', 'odd', 'scripts', 'src', 'with space', 'README.md']);
+  });
+
+  test('the filter narrows the tree to matching names, and the keys browse it', async () => {
+    const { page } = s;
+    await page.goto(`${s.base}/files`);
+    await treeFilter(page).fill('help');
+    await expect.poll(() => treeRows(page)).toEqual(['legacy', '  helpers.js']);
+    await expect(treeItem(page, 'legacy/helpers.js').locator('mark')).toHaveText('help');
+    await expect(page.locator('[data-tree-matches]')).toHaveText('1');
+    // ↓ goes into the tree at the first match; Enter shows its history.
+    await treeFilter(page).press('ArrowDown');
+    await expect(tree(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => param(page, 'path')).toBe('legacy/helpers.js');
+    // Text with a slash is looked for in the paths.
+    await treeFilter(page).fill('api/lo');
+    await expect.poll(() => treeRows(page)).toEqual(['src', '  api', '    login.ts']);
+    await treeFilter(page).fill('nothing here');
+    await expect(page.locator('[data-file-tree]')).toContainText('No file or folder name has “nothing here”.');
+    await treeFilter(page).press('Escape');
+    await expect(treeFilter(page)).toHaveValue('');
+    await expect.poll(() => treeRows(page)).toEqual(['assets', 'data', 'docs', 'legacy', '  helpers.js', 'odd', 'scripts', 'src', 'with space', 'README.md']);
+
+    // ← goes to the folder above, then closes it; → opens it again.
+    await tree(page).focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(treeItem(page, 'legacy')).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('ArrowRight');
+    await expect(treeItem(page, 'legacy')).toHaveAttribute('aria-expanded', 'true');
+    // Enter on a folder shows its history; Space opens it, as a click does.
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => param(page, 'path')).toBe('docs');
+    await expect(treeItem(page, 'docs')).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Space');
+    await expect(treeItem(page, 'docs')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('the tree can be hidden, and stays hidden after a reload', async () => {
+    const { page } = s;
+    await page.goto(`${s.base}/files?path=README.md`);
+    await expect(treeItem(page, 'README.md')).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Hide the file tree' }).click();
+    await expect(page.locator('[data-file-tree]')).toHaveCount(0);
+    await page.reload();
+    await expect(commits(page)).toHaveCount(1);
+    await expect(page.locator('[data-file-tree]')).toHaveCount(0);
+    // Without a file, the page offers the finder and the tree.
+    await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Files' }).click();
+    await page.getByRole('button', { name: 'Find a file or folder' }).click();
+    await expect(finderField(page)).toBeFocused();
+    // Nothing typed: the top folder, folders first.
+    await expect(finder(page).getByRole('option').first()).toHaveText(/^assets\/.*folder$/);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Show the file tree' }).click();
+    await expect(tree(page)).toBeVisible();
   });
 
   test('a deleted file lists its deletion and where it came from', async () => {
