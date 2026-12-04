@@ -105,7 +105,7 @@ const HistoryRow = memo(function HistoryRow({ index, top, commit, selected, fold
         </span>
         <Counts commit={commit} folder={folder} />
       </div>
-      <div className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
         {commit.status && <span className="w-3 shrink-0" />}
         <code className="shrink-0 font-mono">{shortSha(commit.sha)}</code>
         <span className="min-w-0 truncate">{commit.author.name}</span>
@@ -131,7 +131,7 @@ function renamedFrom(oldPath: string, path: string): string {
 function Counts({ commit, folder }: { commit: FileHistoryCommit; folder: boolean }) {
   const lines =
     commit.binary === true ? (
-      <span className="text-xs text-zinc-500 dark:text-zinc-400">binary</span>
+      <span className="text-xs text-muted">binary</span>
     ) : commit.additions === null || commit.deletions === null ? null : (
       <span className="font-mono text-xs tabular-nums">
         {commit.additions > 0 && <span className="text-emerald-700 dark:text-emerald-400">+{numberFormat.format(commit.additions)}</span>}
@@ -141,7 +141,7 @@ function Counts({ commit, folder }: { commit: FileHistoryCommit; folder: boolean
     );
   return (
     <span className="flex shrink-0 items-center gap-1.5">
-      {folder && commit.files !== undefined && <span className="text-xs text-zinc-500 dark:text-zinc-400">{plural(commit.files, 'file')}</span>}
+      {folder && commit.files !== undefined && <span className="text-xs text-muted">{plural(commit.files, 'file')}</span>}
       {lines}
     </span>
   );

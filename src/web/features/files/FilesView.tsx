@@ -243,7 +243,7 @@ function PathHistory(props: {
           )}
           {!traced && data && <HistoryNotes history={data} folder={folder} />}
           <HistoryList commits={commits} selected={index} folder={folder} onSelect={select} />
-          <p className="shrink-0 border-t border-zinc-200 px-3 py-1.5 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+          <p className="shrink-0 border-t border-zinc-200 px-3 py-1.5 text-[11px] text-muted dark:border-zinc-800">
             <kbd>j</kbd> / <kbd>k</kbd> next / previous commit
           </p>
         </section>
@@ -333,7 +333,7 @@ function Toolbar(props: {
           const prefix = parts.slice(0, i + 1).join('/');
           return (
             <Fragment key={prefix}>
-              {i > 0 && <span className="text-zinc-400 dark:text-zinc-500">/</span>}
+              {i > 0 && <span className="text-muted">/</span>}
               {i === parts.length - 1 ? (
                 <span className="font-semibold break-all" aria-current="page">
                   {visiblePath(part)}
@@ -350,7 +350,7 @@ function Toolbar(props: {
       </nav>
       <AtLabel repo={repo} at={at} onHead={onHead} />
       <button type="button" className={BUTTON} title="Find another file or folder" onClick={() => openPalette('files')}>
-        Find file <kbd className="font-sans text-zinc-500 dark:text-zinc-400">{FINDER_KEYS}</kbd>
+        Find file <kbd className="font-sans text-muted">{FINDER_KEYS}</kbd>
       </button>
       <div className="ml-auto flex items-center gap-2">
         {history && history.commits.length > 0 && (
@@ -387,13 +387,13 @@ function Toolbar(props: {
 function AtLabel({ repo, at, onHead }: { repo: RepoInfo; at: string | undefined; onHead(): void }) {
   if (at === undefined || at === repo.head.sha) {
     return (
-      <span className="shrink-0 text-zinc-500 dark:text-zinc-400" title="The commits up to HEAD">
+      <span className="shrink-0 text-muted" title="The commits up to HEAD">
         at <span className="font-medium text-zinc-700 dark:text-zinc-300">{repo.head.branch ?? 'HEAD'}</span>
       </span>
     );
   }
   return (
-    <span className="flex shrink-0 items-center gap-1 text-zinc-500 dark:text-zinc-400" title="The commits up to this one">
+    <span className="flex shrink-0 items-center gap-1 text-muted" title="The commits up to this one">
       at
       <code className="font-mono text-zinc-700 dark:text-zinc-300" title={at}>
         {shortSha(at)}
@@ -416,7 +416,7 @@ function HistoryNotes({ history, folder }: { history: FileHistoryPayload; folder
   if (history.truncated) notes.push(`Only the newest ${numberFormat.format(history.commits.length)} commits are listed.`);
   if (notes.length === 0) return null;
   return (
-    <div className="shrink-0 space-y-1 border-b border-zinc-200 px-3 py-2 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400" data-history-notes>
+    <div className="shrink-0 space-y-1 border-b border-zinc-200 px-3 py-2 text-xs text-muted dark:border-zinc-800" data-history-notes>
       {notes.map((note) => (
         <p key={note}>{note}</p>
       ))}
@@ -436,11 +436,11 @@ function TracedLines(props: { lines: LineSpan; path: string; at: string; truncat
             ×
           </button>
         </span>
-        <span className="min-w-0 truncate text-zinc-500 dark:text-zinc-400">
+        <span className="min-w-0 truncate text-muted">
           as of <code className="font-mono">{shortSha(at)}</code>, followed back through renames
         </span>
       </div>
-      {truncated && <p className="text-zinc-500 dark:text-zinc-400">Only the newest commits that changed them are listed.</p>}
+      {truncated && <p className="text-muted">Only the newest commits that changed them are listed.</p>}
     </div>
   );
 }
@@ -561,7 +561,7 @@ function Change(props: ChangeProps) {
       folder === null ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {lineCommit && (
-            <p className="shrink-0 border-b border-zinc-200 px-3 py-1.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+            <p className="shrink-0 border-b border-zinc-200 px-3 py-1.5 text-xs text-muted dark:border-zinc-800">
               git shows no change to the traced lines for a merge: it brought changes to them from more than one parent. Here is its change to the whole file.
             </p>
           )}
@@ -596,7 +596,7 @@ function Change(props: ChangeProps) {
         <span className="min-w-24 flex-1 truncate font-medium" title={commit.subject}>
           {commit.subject}
         </span>
-        <span className="shrink-0 text-zinc-500 dark:text-zinc-400" title={dateTime(commit.authorTime)}>
+        <span className="shrink-0 text-muted" title={dateTime(commit.authorTime)}>
           {commit.author.name} · {longAge(commit.authorTime)}
         </span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
@@ -656,12 +656,12 @@ function LineDiff({ repoId, commit, mode }: { repoId: string; commit: LineHistor
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-zinc-200 px-3 py-1 text-xs dark:border-zinc-800">
         <h3 className="min-w-0 truncate font-mono font-semibold" title={commit.path}>
           {commit.oldPath !== undefined && commit.oldPath !== commit.path && (
-            <span className="font-normal text-zinc-500 dark:text-zinc-400">{visiblePath(commit.oldPath)} → </span>
+            <span className="font-normal text-muted">{visiblePath(commit.oldPath)} → </span>
           )}
           {visiblePath(commit.path)}
         </h3>
         {commit.range && (
-          <span className="text-zinc-500 dark:text-zinc-400">
+          <span className="text-muted">
             {linesLabel(commit.range)} in this version{commit.status === 'added' ? ', where they were added' : ''}
           </span>
         )}

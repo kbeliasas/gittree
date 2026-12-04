@@ -74,7 +74,7 @@ export function TicketList({ tickets, terms, jiraBase, loading, onToggle, onOpen
           aria-label="Jira tickets"
           className="absolute top-full right-0 z-30 mt-1 max-h-80 w-64 overflow-auto rounded border border-zinc-200 bg-[var(--page-bg)] py-1 text-xs shadow-lg dark:border-zinc-700"
         >
-          {loading && <p className="px-2 py-1 text-zinc-500">Reading commit messages…</p>}
+          {loading && <p className="px-2 py-1 text-muted">Reading commit messages…</p>}
           <ul>
             {tickets.map((ticket) => {
               const on = searched.has(ticket.key);
@@ -90,7 +90,7 @@ export function TicketList({ tickets, terms, jiraBase, loading, onToggle, onOpen
                       ✓
                     </span>
                     <span className="flex-1 truncate font-mono">{ticket.key}</span>
-                    <span className="text-zinc-500 tabular-nums dark:text-zinc-400">{ticket.commits}</span>
+                    <span className="text-muted tabular-nums">{ticket.commits}</span>
                   </button>
                   {jiraBase && (
                     <a

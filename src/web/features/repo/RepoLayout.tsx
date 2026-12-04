@@ -2,6 +2,8 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, Outlet } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
+import { GitMissing, RepoMissing } from '../../components/Screens.tsx';
+import { useOutage } from '../../lib/outage.ts';
 import { healthQuery, repoInfoQuery } from '../../lib/queries.ts';
 import { PaletteButton } from '../palette/PaletteButton.tsx';
 import { markOpened } from '../repos/repos.ts';
@@ -29,6 +31,12 @@ export function RepoLayout() {
   useEffect(() => {
     markOpened(client, repoId).catch(() => {});
   }, [client, repoId]);
+  // Its folder went away, or git stopped working, while the page was open: say so instead of every panel failing.
+  const missingPath = useOutage((state) => state.missing[repoId]);
+  const gitMissing = useOutage((state) => state.gitMissing);
+  const tryAgain = () => client.refetchQueries({ queryKey: repoInfoQuery(repoId).queryKey });
+  if (missingPath !== undefined) return <RepoMissing repoId={repoId} path={missingPath || repo.path} onRetry={tryAgain} />;
+  if (gitMissing !== null) return <GitMissing message={gitMissing} onRetry={tryAgain} />;
 
   return (
     <div className="flex h-screen flex-col">
@@ -36,16 +44,16 @@ export function RepoLayout() {
         <Link to="/" className="font-semibold tracking-tight" title="All repositories">
           gittree
         </Link>
-        <span className="text-zinc-400">/</span>
+        <span className="text-muted">/</span>
         <RepoSwitcher repo={repo} />
         <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
           {repo.head.branch ?? 'detached HEAD'}
         </span>
-        {flags && <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{flags}</span>}
+        {flags && <span className="shrink-0 text-xs text-muted">{flags}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <PaletteButton />
           <FetchControl repo={repo} />
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+          <span className="text-xs text-muted">
             v{health.version} · git {health.git.version}
           </span>
         </div>

@@ -6,15 +6,21 @@ import { HttpError } from '../errors.ts';
 import type { GitRunner } from '../git/runner.ts';
 import { readRepoInfo, toSummary } from '../repos/info.ts';
 import type { RepoRegistry } from '../repos/registry.ts';
-import { RepoError, type Repo } from '../repos/repo.ts';
+import { RepoError, RepoMissingError, type Repo } from '../repos/repo.ts';
 import { readSettings } from '../settings/settings.ts';
 import { clientGoneSignal } from './signal.ts';
 
 export const RepoParams = z.object({ id: RepoId });
 
-/** The repository with this id (opened, recent or found by the scan), or a 404. */
+/** The repository with this id (opened, recent or found by the scan); 404 for an unknown id, 410 when its folder is gone. */
 export async function findRepo(registry: RepoRegistry, id: string): Promise<Repo> {
-  const repo = await registry.find(id);
+  let repo: Repo | undefined;
+  try {
+    repo = await registry.find(id);
+  } catch (error) {
+    if (error instanceof RepoMissingError) throw new HttpError(410, 'repo_missing', error.message, undefined, { path: error.path });
+    throw error;
+  }
   if (!repo) {
     throw new HttpError(404, 'repo_not_found', `No repository with id ${id}: it isn't recent or in a scan root (any more).`);
   }

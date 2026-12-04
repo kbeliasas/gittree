@@ -6,7 +6,7 @@ import type { RepoListEntry, ReposResponse } from '../../shared/api.ts';
 import { expandHome, isFilesystemRoot } from '../fs/paths.ts';
 import type { GitRunner } from '../git/runner.ts';
 import { Recents } from './recents.ts';
-import { RepoError, repoIdFor, resolveRepo, type Repo } from './repo.ts';
+import { RepoError, repoIdFor, RepoMissingError, resolveRepo, type Repo } from './repo.ts';
 import { scanFolder, Scanner } from './scan.ts';
 
 export type Opened = { kind: 'repo'; repo: Repo } | { kind: 'folder'; path: string };
@@ -52,10 +52,17 @@ export class RepoRegistry {
     return repo;
   }
 
-  /** The repository with this id: opened while the server runs, recent, or found by the scan. */
+  /**
+   * The repository with this id: opened while the server runs, recent, or found by the scan.
+   * Throws RepoMissingError when its folder (or git directory) is gone: moved or deleted.
+   */
   async find(id: string): Promise<Repo | undefined> {
     const known = this.#byId.get(id);
-    if (known) return known;
+    if (known) {
+      // Checked on every request: a repository that comes back (moved back, a disk mounted again) works again.
+      if (!(await isFolder(known.path)) || !(await isFolder(known.gitDir))) throw new RepoMissingError(known.path);
+      return known;
+    }
     const recent = (await this.#recents?.list())?.find((entry) => repoIdFor(entry.path) === id)?.path;
     const path = recent ?? (await this.#scanner?.results())?.byId.get(id);
     if (path === undefined) return undefined;
@@ -64,7 +71,8 @@ export class RepoRegistry {
       // The folder may belong to another repository by now.
       return repo.id === id ? this.add(repo) : undefined;
     } catch (error) {
-      if (error instanceof RepoError) return undefined;
+      // It was a repository when it was recorded.
+      if (error instanceof RepoError) throw new RepoMissingError(path);
       throw error;
     }
   }

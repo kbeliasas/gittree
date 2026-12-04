@@ -199,7 +199,7 @@ export function SearchBar({ value, terms, onChange, suggestions, onActivate, onS
             type="button"
             aria-label="Clear search"
             title="Clear search"
-            className="ml-1 shrink-0 rounded px-1 text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+            className="ml-1 shrink-0 rounded px-1 text-muted hover:bg-zinc-200 dark:hover:bg-zinc-700"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               window.clearTimeout(timer.current);
@@ -229,10 +229,10 @@ export function SearchBar({ value, terms, onChange, suggestions, onActivate, onS
               onClick={() => accept(i)}
             >
               <span className="shrink-0 font-mono">{item.label}</span>
-              {item.detail && <span className="truncate text-zinc-500 dark:text-zinc-400">{item.detail}</span>}
+              {item.detail && <span className="truncate text-muted">{item.detail}</span>}
             </li>
           ))}
-          <li role="presentation" className="border-t border-zinc-100 px-2 pt-1 text-[10px] text-zinc-400 dark:border-zinc-800">
+          <li role="presentation" className="border-t border-zinc-100 px-2 pt-1 text-[10px] text-muted dark:border-zinc-800">
             Tab completes · Enter goes to the results · Esc closes
           </li>
         </ul>
@@ -263,12 +263,12 @@ function Chip({ term, onEdit, onRemove }: { term: Term; onEdit(): void; onRemove
       }}
     >
       {term.negate && <span className="font-semibold">not</span>}
-      {label && <span className="text-zinc-500 dark:text-zinc-400">{label}</span>}
+      {label && <span className="text-muted">{label}</span>}
       <span className="truncate font-mono">{value || '…'}</span>
       <button
         type="button"
         aria-label={`Remove ${term.negate ? '-' : ''}${label ?? ''}${value}`}
-        className="ml-0.5 rounded-full px-1 text-zinc-500 hover:bg-zinc-300 dark:hover:bg-zinc-600"
+        className="ml-0.5 rounded-full px-1 text-muted hover:bg-zinc-300 dark:hover:bg-zinc-600"
         onClick={(event) => {
           event.stopPropagation();
           onRemove();
@@ -282,7 +282,7 @@ function Chip({ term, onEdit, onRemove }: { term: Term; onEdit(): void; onRemove
 
 function SearchIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 text-zinc-400">
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 text-muted">
       <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
       <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>

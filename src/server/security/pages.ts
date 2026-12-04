@@ -8,8 +8,9 @@ export function messagePage(title: string, message: string): string {
 <meta name="color-scheme" content="light dark">
 <title>${escapeHtml(title)} · gittree</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1f2328; --muted: #59636e; --bg: #ffffff; --code: #eff2f5; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9198a1; --bg: #0d1117; --code: #262c36; } }
+  /* The web app's colours (zinc), as on its own screens like this one (components/Screens.tsx). */
+  :root { color-scheme: light dark; --fg: #18181b; --muted: #52525c; --bg: #ffffff; --code: #f4f4f5; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f4f4f5; --muted: #9f9fa9; --bg: #09090b; --code: #27272a; } }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
          font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 32rem; padding: 2rem 1.5rem; }

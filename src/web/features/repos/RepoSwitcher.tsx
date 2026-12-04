@@ -46,7 +46,7 @@ export function RepoSwitcher({ repo }: { repo: RepoInfo }) {
           onClick={() => setOpen(!open)}
         >
           <span className="truncate">{repo.name}</span>
-          <span aria-hidden="true" className="text-xs text-zinc-500 dark:text-zinc-400">
+          <span aria-hidden="true" className="text-xs text-muted">
             ▾
           </span>
         </button>

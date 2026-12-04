@@ -189,4 +189,15 @@ describe('fixture scenarios', () => {
     expect(git('conflicts', 'diff', '-w', '--stat', 'HEAD~1', 'HEAD')).toBe('');
     expect(git('conflicts', 'config', '--get', 'remote.origin.url')).toBe('https://github.com/example/shop.git');
   });
+
+  it('sha256: the stats history with 64-character object ids', () => {
+    const { shas } = repos.sha256;
+    expect(git('sha256', 'rev-parse', '--show-object-format')).toBe('sha256');
+    expect(shas.head).toMatch(/^[0-9a-f]{64}$/);
+    expect(git('sha256', 'rev-parse', 'main')).toBe(shas.head);
+    // Same commits as stats' main, by the same people at the same times.
+    const history = (name: FixtureName) => git(name, 'log', '--format=%s|%aN|%at|%P', 'main').replace(/[0-9a-f]{40,64}/g, '<id>');
+    expect(history('sha256')).toBe(history('stats'));
+    expect(git('sha256', 'show', 'chore/blame-ignore-revs:.git-blame-ignore-revs')).toBe(`# Tune cache\n${shas.late}`);
+  });
 });

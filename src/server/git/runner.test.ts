@@ -280,8 +280,9 @@ describe('GitRunner with real git', () => {
   });
 
   it('reports a missing working directory', async () => {
-    const error = await expectGitError(() => git.run('version', { cwd: '/no/such/dir' }), 'GIT_NOT_FOUND');
+    const error = await expectGitError(() => git.run('version', { cwd: '/no/such/dir' }), 'GIT_CWD_MISSING');
     expect(error.message).toMatch(/directory does not exist/);
+    expect(error.cwd).toBe('/no/such/dir');
   });
 });
 
@@ -351,9 +352,28 @@ describe('GitRunner process handling', () => {
   });
 
   it('reports a missing git executable', async () => {
-    const git = new GitRunner({ gitPath: join(dir, 'no-such-git') });
-    const error = await expectGitError(() => git.run('version', { cwd: dir }), 'GIT_NOT_FOUND');
-    expect(error.message).toMatch(/git executable not found/);
+    const missing = join(dir, 'no-such-git');
+    const error = await expectGitError(() => new GitRunner({ gitPath: missing }).run('version', { cwd: dir }), 'GIT_NOT_FOUND');
+    expect(error.message).toContain(`git isn’t installed: there's no git at ${missing} any more. Install git 2.30 or newer`);
+    const onPath = await expectGitError(() => new GitRunner({ gitPath: 'no-such-git-command' }).run('version', { cwd: dir }), 'GIT_NOT_FOUND');
+    expect(onPath.message).toMatch(/^git isn’t installed: there’s no git command on your PATH\. Install git 2\.30 or newer.*, then start gittree again\.$/);
+  });
+
+  it('explains macOS’s git without the Command Line Tools, or with the Xcode license not accepted', async () => {
+    const shim = fake(
+      'xcrun-shim',
+      'echo "xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun" >&2; exit 1',
+    );
+    const noTools = await expectGitError(() => new GitRunner({ gitPath: shim }).run('version', { cwd: dir }), 'GIT_NOT_FOUND');
+    expect(noTools.message).toBe(
+      'git isn’t installed: on macOS it comes with the Command Line Tools, which are missing. Install them with xcode-select --install, then start gittree again.',
+    );
+    const license = fake(
+      'license-shim',
+      `echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2; exit 69`,
+    );
+    const unaccepted = await expectGitError(() => new GitRunner({ gitPath: license }).run('version', { cwd: dir }), 'GIT_NOT_FOUND');
+    expect(unaccepted.message).toMatch(/^git can’t run until the Xcode license is accepted: run sudo xcodebuild -license/);
   });
 
   it('runs at most maxConcurrent processes at once', async () => {

@@ -1,10 +1,19 @@
 @import 'tailwindcss';
 
+/* text-muted: secondary text. `inline`, so the utility reads --muted where it is used, and a tinted
+   surface can set a darker one for what it holds (blame's age wash). */
+@theme inline {
+  --color-muted: var(--muted);
+}
+
 @layer base {
   :root {
     color-scheme: light dark;
     --page-bg: #ffffff;
     --selected-bg: #e0f2fe; /* sky-100 */
+    /* Between zinc-500 and zinc-600: 4.5:1 or more on white and on every tint the views put text on
+       (a selection, diff lines, chips, picked lines), which zinc-500 is not (test/e2e/contrast.spec.ts). */
+    --muted: oklch(49% 0.016 285.9);
 
     /* Branch-line palette (src/web/graph/colors.ts). Lane 0 is the default branch. */
     --lane-0: #2563eb; /* blue */
@@ -50,6 +59,7 @@
     :root {
       --page-bg: #09090b; /* zinc-950 */
       --selected-bg: #0c2d48;
+      --muted: #9f9fa9; /* zinc-400; zinc-500 is under 4.5:1 even on the page */
 
       --lane-0: #60a5fa;
       --lane-1: #fb923c;

@@ -58,7 +58,7 @@ export function CompareSwitch({ choices, value, onChange }: { choices: readonly 
   if (choices.length === 0) return null;
   return (
     <div role="group" aria-label="Compare with" className="flex min-w-0 items-center gap-1 text-xs">
-      <span className="shrink-0 text-zinc-500 dark:text-zinc-400">vs</span>
+      <span className="shrink-0 text-muted">vs</span>
       <div className="flex min-w-0 overflow-hidden rounded border border-zinc-300 dark:border-zinc-700">
         {choices.map((tab) => (
           <button

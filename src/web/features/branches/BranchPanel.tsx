@@ -20,7 +20,7 @@ export interface PanelProps {
   web: WebLink | null;
 }
 
-const MUTED = 'text-zinc-500 dark:text-zinc-400';
+const MUTED = 'text-muted';
 
 /** The selected branch: what it is, how it relates to the base branch, and the commands that delete it. */
 export function BranchPanel(props: PanelProps & { entry: BranchEntry }) {

@@ -186,11 +186,11 @@ function Tiles({ stats, sums }: { stats: StatsPayload; sums: ReturnType<typeof t
     <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4" data-stats-tiles>
       {tiles.map((tile) => (
         <div key={tile.label} className="rounded-lg border border-zinc-200 px-4 py-3 dark:border-zinc-800">
-          <dt className="text-xs text-zinc-500 dark:text-zinc-400">{tile.label}</dt>
+          <dt className="text-xs text-muted">{tile.label}</dt>
           <dd className="mt-1 text-2xl font-semibold" data-tile={tile.label}>
             {tile.value}
           </dd>
-          {tile.detail && <dd className="text-xs text-zinc-500 dark:text-zinc-400">{tile.detail}</dd>}
+          {tile.detail && <dd className="text-xs text-muted">{tile.detail}</dd>}
         </div>
       ))}
     </dl>
@@ -221,7 +221,7 @@ function Toolbar({ repoId, search, range, stats, by, defaultBy, progress, loadin
   const refValue = search.ref ?? stats?.defaultBranch ?? '';
   return (
     <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-3 py-1 text-xs dark:border-zinc-800">
-      <label className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+      <label className="flex items-center gap-1 text-muted">
         Range
         <select aria-label="Date range" className={SELECT} value={range} onChange={(event) => onChange({ range: event.target.value === '12m' ? undefined : (event.target.value as RangeKey & StatsSearch['range']) })}>
           {RANGES.map((option) => (
@@ -241,7 +241,7 @@ function Toolbar({ repoId, search, range, stats, by, defaultBy, progress, loadin
           {range !== '12m' && range !== '3m' && range !== '6m' && range !== 'all' && !years.includes(range) && <option value={range}>{range}</option>}
         </select>
       </label>
-      <label className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+      <label className="flex items-center gap-1 text-muted">
         Branch
         <select
           aria-label="Branch or tag"
@@ -265,7 +265,7 @@ function Toolbar({ repoId, search, range, stats, by, defaultBy, progress, loadin
           onChange={(next) => onChange({ by: next === defaultBy ? undefined : next })}
         />
       )}
-      <span className="ml-auto flex items-center gap-2 text-zinc-500 dark:text-zinc-400" data-stats-status>
+      <span className="ml-auto flex items-center gap-2 text-muted" data-stats-status>
         {progress ? <ProgressText progress={progress} /> : loading ? stats && 'Loading…' : stats && <>{plural(stats.history.commits, 'commit')} on {refName(stats)} in all</>}
       </span>
     </div>

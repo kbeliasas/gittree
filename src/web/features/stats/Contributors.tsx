@@ -96,7 +96,7 @@ export function ContributorsCard({ repoId, stats, span, by, measure, onMeasure }
         ) : (
           <div className="relative flex flex-col" ref={tip.container}>
             <div className="grid grid-cols-[minmax(9rem,13rem)_1fr] items-end gap-x-3">
-              <div className="pb-5 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="pb-5 text-xs text-muted">
                 <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Everyone</div>
                 {lines ? <LineTotals additions={sum(data.total.additions)} deletions={sum(data.total.deletions)} /> : plural(sum(data.total.commits), 'commit')}
               </div>
@@ -132,7 +132,7 @@ export function ContributorsCard({ repoId, stats, span, by, measure, onMeasure }
                     >
                       {person.name}
                     </Link>
-                    <span className="text-zinc-500 tabular-nums dark:text-zinc-400">
+                    <span className="text-muted tabular-nums">
                       {lines ? <LineTotals additions={person.additions} deletions={person.deletions} /> : plural(person.commits, 'commit')}
                     </span>
                   </div>
@@ -181,7 +181,7 @@ function ContributorsTable({ repoId, stats, people, range }: { repoId: string; s
   return (
     <div className="overflow-auto">
       <table className="w-full text-left text-xs tabular-nums">
-        <thead className="text-zinc-500 dark:text-zinc-400">
+        <thead className="text-muted">
           <tr>
             <th className="py-1 pr-3 font-medium">Person</th>
             <th className="py-1 pr-3 text-right font-medium">Commits</th>
@@ -198,7 +198,7 @@ function ContributorsTable({ repoId, stats, people, range }: { repoId: string; s
                 <Link to="/r/$repoId/history" params={{ repoId }} search={historyFor(stats, { author: person.name, ...range })} className="hover:underline">
                   {person.name}
                 </Link>{' '}
-                <span className="text-zinc-500 dark:text-zinc-400">{person.email}</span>
+                <span className="text-muted">{person.email}</span>
               </td>
               <td className="py-1 pr-3 text-right">{numberFormat.format(person.commits)}</td>
               <td className="py-1 pr-3 text-right">{numberFormat.format(person.additions)}</td>

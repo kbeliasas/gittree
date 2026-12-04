@@ -57,7 +57,7 @@ export function DiffPanel(props: DiffPanelProps) {
         >
           ← Details
         </button>
-        <code className="shrink-0 font-mono text-zinc-500 dark:text-zinc-400">{shortSha(commit.sha)}</code>
+        <code className="shrink-0 font-mono text-muted">{shortSha(commit.sha)}</code>
         <span className="min-w-24 flex-1 truncate font-medium" title={commit.subject}>
           {commit.subject}
         </span>
@@ -78,7 +78,7 @@ export function DiffPanel(props: DiffPanelProps) {
           ) : (
             <Notice>{!data && details.error ? 'No file list.' : 'Loading…'}</Notice>
           )}
-          <p className="mt-4 px-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+          <p className="mt-4 px-1 text-[11px] text-muted">
             <kbd>j</kbd> / <kbd>k</kbd> next / previous file · <kbd>[</kbd> <kbd>]</kbd> parent / child commit · <kbd>Esc</kbd> back
           </p>
         </nav>
@@ -236,14 +236,14 @@ function FileHeader({ file, onHistory }: { file: ChangedFile; onHistory?(path: s
       <StatusLetter status={file.status} />
       <h3 className="min-w-0 truncate font-mono text-xs font-semibold" title={file.path}>
         {file.oldPath !== undefined && file.oldPath !== file.path && (
-          <span className="font-normal text-zinc-500 dark:text-zinc-400">{visiblePath(file.oldPath)} → </span>
+          <span className="font-normal text-muted">{visiblePath(file.oldPath)} → </span>
         )}
         {visiblePath(file.path)}
       </h3>
-      {file.similarity !== undefined && <span className="text-xs text-zinc-500 dark:text-zinc-400">{file.similarity}% similar</span>}
+      {file.similarity !== undefined && <span className="text-xs text-muted">{file.similarity}% similar</span>}
       {kind && <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{kind}</span>}
       {modeChanged && (
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">
+        <span className="text-xs text-muted">
           mode {file.oldMode} → {file.newMode}
         </span>
       )}
@@ -264,5 +264,5 @@ function FileHeader({ file, onHistory }: { file: ChangedFile; onHistory?(path: s
 }
 
 export function Notice({ children }: { children: ReactNode }) {
-  return <div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">{children}</div>;
+  return <div className="p-4 text-sm text-muted">{children}</div>;
 }

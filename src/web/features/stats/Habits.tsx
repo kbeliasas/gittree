@@ -34,7 +34,7 @@ export function HabitsCard({ repoId, stats, span, by }: { repoId: string; stats:
     return (
       <section aria-labelledby={id} className={CARD} data-stats-card="habits">
         <CardHeader id={id} title="Branch & merge habits" />
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">There is no branch to follow.</p>
+        <p className="text-sm text-muted">There is no branch to follow.</p>
       </section>
     );
   }
@@ -77,7 +77,7 @@ function HabitsBody(props: { id: string; repoId: string; stats: StatsPayload; ha
       <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4" data-habit-tiles>
         {ORDER.map((kind) => (
           <div key={kind}>
-            <dt className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400">
+            <dt className="flex items-center gap-1.5 text-muted">
               <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: KIND[kind].color }} />
               {KIND[kind].label}
               {kind === 'squash' && <span title="Commits whose subject ends with a pull request number, as hosting services write them: an estimate">(estimated)</span>}
@@ -88,12 +88,12 @@ function HabitsBody(props: { id: string; repoId: string; stats: StatsPayload; ha
           </div>
         ))}
         <div>
-          <dt className="text-zinc-500 dark:text-zinc-400">Branches lived</dt>
+          <dt className="text-muted">Branches lived</dt>
           <dd className="mt-0.5 text-lg font-semibold" data-habit="lifetime">
             {middle ? duration(middle.median) : '—'}
           </dd>
           {middle && (
-            <dd className="text-zinc-500 dark:text-zinc-400">
+            <dd className="text-muted">
               median; middle half {duration(middle.lower)} to {duration(middle.upper)}
             </dd>
           )}
@@ -140,12 +140,12 @@ function LifetimeBars({ seconds }: { seconds: readonly number[] }) {
     <div className="flex flex-col gap-1 text-xs">
       <div className="text-zinc-600 dark:text-zinc-300">How long merged branches lived</div>
       {seconds.length === 0 ? (
-        <p className="text-zinc-500 dark:text-zinc-400">No merges brought commits in.</p>
+        <p className="text-muted">No merges brought commits in.</p>
       ) : (
         <dl className="grid grid-cols-[5.5rem_1fr] items-center gap-x-2 gap-y-1" data-lifetimes>
           {LIFETIME_GROUPS.map((group, i) => (
             <div key={group.label} className="contents">
-              <dt className="text-zinc-500 dark:text-zinc-400">{group.label}</dt>
+              <dt className="text-muted">{group.label}</dt>
               <dd className="flex items-center gap-1.5" data-lifetime={group.label}>
                 {groups[i]! > 0 && <span className="h-2 rounded-full" style={{ width: `${(groups[i]! / max) * 80}%`, background: 'var(--chart-merge)' }} />}
                 <span className="tabular-nums text-zinc-600 dark:text-zinc-300">{groups[i]}</span>
@@ -177,7 +177,7 @@ function Longest({ repoId, stats, habits, lives }: { repoId: string; stats: Stat
             >
               {merge.branch ?? merge.subject}
             </Link>
-            <span className="text-zinc-500 dark:text-zinc-400">
+            <span className="text-muted">
               {duration(seconds)} · {plural(merge.commits, 'commit')} · merged {mergedDate.format(merge.time * 1000)}
             </span>
           </li>
@@ -196,7 +196,7 @@ function HabitsTables(props: { repoId: string; stats: StatsPayload; habits: Habi
       <div className="max-h-80 overflow-auto">
         <table className="text-left">
           <caption className="text-left font-medium">Commits landed on {habits.branch}</caption>
-          <thead className="text-zinc-500 dark:text-zinc-400">
+          <thead className="text-muted">
             <tr>
               <th className="py-1 pr-6 font-medium">{by === 'week' ? 'Week' : 'Month'}</th>
               {ORDER.map((kind) => (
@@ -223,7 +223,7 @@ function HabitsTables(props: { repoId: string; stats: StatsPayload; habits: Habi
       <div className="max-h-80 overflow-auto">
         <table className="text-left">
           <caption className="text-left font-medium">Merges</caption>
-          <thead className="text-zinc-500 dark:text-zinc-400">
+          <thead className="text-muted">
             <tr>
               <th className="py-1 pr-6 font-medium">Merged</th>
               <th className="py-1 pr-6 font-medium">Branch</th>

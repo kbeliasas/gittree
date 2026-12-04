@@ -112,7 +112,7 @@ function Calendar(props: { repoId: string; stats: StatsPayload; block: Block; da
   return (
     <div className="flex w-max flex-col gap-1" data-calendar={block.title ?? 'range'}>
       {block.title && <div className="text-xs font-medium text-zinc-600 dark:text-zinc-300">{block.title}</div>}
-      <div className="relative ml-8 h-3 text-[10px] text-zinc-500 dark:text-zinc-400" style={{ width: weeks * (CELL + GAP) }} aria-hidden="true">
+      <div className="relative ml-8 h-3 text-[10px] text-muted" style={{ width: weeks * (CELL + GAP) }} aria-hidden="true">
         {months.map((month) => (
           <span key={month.week} className="absolute" style={{ left: month.week * (CELL + GAP) }}>
             {month.text}
@@ -120,7 +120,7 @@ function Calendar(props: { repoId: string; stats: StatsPayload; block: Block; da
         ))}
       </div>
       <div className="flex gap-1">
-        <div className="grid w-7 text-[10px] leading-none text-zinc-500 dark:text-zinc-400" style={{ gridTemplateRows: `repeat(7, ${CELL}px)`, rowGap: GAP }} aria-hidden="true">
+        <div className="grid w-7 text-[10px] leading-none text-muted" style={{ gridTemplateRows: `repeat(7, ${CELL}px)`, rowGap: GAP }} aria-hidden="true">
           {WEEKDAYS.map((name, i) => (
             <span key={name} className="flex items-center">
               {i % 2 === 0 ? name : ''}
@@ -172,7 +172,7 @@ function Calendar(props: { repoId: string; stats: StatsPayload; block: Block; da
 
 function Legend() {
   return (
-    <div className="ml-8 flex items-center gap-1 text-[10px] text-zinc-500 dark:text-zinc-400" aria-hidden="true">
+    <div className="ml-8 flex items-center gap-1 text-[10px] text-muted" aria-hidden="true">
       Fewer
       {[0, 1, 2, 3, 4].map((level) => (
         <span key={level} className="inline-block rounded-[2px]" style={{ width: CELL, height: CELL, background: `var(--heat-${level})` }} />
@@ -193,10 +193,10 @@ function PunchCard({ cells, tip }: { cells: number[][]; tip: Tip }) {
   return (
     <div className="flex max-w-full flex-col gap-1">
       <div className="text-xs text-zinc-600 dark:text-zinc-300">
-        By weekday and hour <span className="text-zinc-500 dark:text-zinc-400">· on each author’s own clock</span>
+        By weekday and hour <span className="text-muted">· on each author’s own clock</span>
       </div>
       <div className="overflow-x-auto pb-1">
-        <div className="grid w-max text-[10px] text-zinc-500 dark:text-zinc-400" style={{ gridTemplateColumns: `2rem repeat(24, ${size}px)` }}>
+        <div className="grid w-max text-[10px] text-muted" style={{ gridTemplateColumns: `2rem repeat(24, ${size}px)` }}>
           <span />
           {HOURS.map((hour) => (
             <span key={hour} className="text-center" aria-hidden="true">
@@ -207,7 +207,7 @@ function PunchCard({ cells, tip }: { cells: number[][]; tip: Tip }) {
         <div ref={roving.container} role="group" aria-label="Commits by weekday and hour, on each author’s clock" onKeyDown={roving.onKeyDown}>
           {cells.map((row, day) => (
             <div key={WEEKDAYS[day]} className="grid w-max items-center" style={{ gridTemplateColumns: `2rem repeat(24, ${size}px)`, height: size }}>
-              <span className="text-[10px] text-zinc-500 dark:text-zinc-400" aria-hidden="true">
+              <span className="text-[10px] text-muted" aria-hidden="true">
                 {WEEKDAYS[day]}
               </span>
               {row.map((count, hour) => {
@@ -253,7 +253,7 @@ function ActivityTables({ days, cells }: { days: ReadonlyMap<string, number>; ce
       <div className="max-h-80 overflow-auto">
         <table className="text-left">
           <caption className="text-left font-medium">Days with commits</caption>
-          <thead className="text-zinc-500 dark:text-zinc-400">
+          <thead className="text-muted">
             <tr>
               <th className="py-1 pr-6 font-medium">Day</th>
               <th className="py-1 text-right font-medium">Commits</th>
@@ -272,7 +272,7 @@ function ActivityTables({ days, cells }: { days: ReadonlyMap<string, number>; ce
       <div className="overflow-auto">
         <table className="text-right">
           <caption className="text-left font-medium">Commits by weekday and hour (each author’s clock)</caption>
-          <thead className="text-zinc-500 dark:text-zinc-400">
+          <thead className="text-muted">
             <tr>
               <th />
               {HOURS.map((hour) => (

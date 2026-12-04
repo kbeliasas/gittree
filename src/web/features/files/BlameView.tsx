@@ -96,7 +96,7 @@ export function BlameView(props: BlameViewProps) {
         <CopyButton text={path} label="Copy path" />
         {blamed && <AgeLegend data={blamed} time={props.time} />}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-          {query.isPlaceholderData && <span className="text-zinc-500 dark:text-zinc-400">Updating…</span>}
+          {query.isPlaceholderData && <span className="text-muted">Updating…</span>}
           <label
             className="flex items-center gap-1.5 whitespace-nowrap"
             title="Lines moved within the file, or copied from files the same commit changed, keep the commit that first wrote them (git blame -M -C). Slower."
@@ -120,7 +120,7 @@ export function BlameView(props: BlameViewProps) {
               title="Find in this file"
               onClick={() => setFindOpen(true)}
             >
-              Find <kbd className="font-sans text-zinc-500 dark:text-zinc-400">{FIND_KEYS}</kbd>
+              Find <kbd className="font-sans text-muted">{FIND_KEYS}</kbd>
             </button>
           )}
         </div>
@@ -169,7 +169,7 @@ function AgeLegend({ data, time }: { data: BlamePayload; time: number }) {
   const stops = [0, 0.25, 0.5, 0.75, 1].map((position) => `${tintColor(position)} ${position * 100}%`).join(', ');
   return (
     <span
-      className="flex shrink-0 items-center gap-1 text-zinc-500 dark:text-zinc-400"
+      className="flex shrink-0 items-center gap-1 text-muted"
       title={`Line age against the repository’s history: from its first commit (${day(data.since)}) to this commit (${day(newest)}), recent changes stretched out.`}
       data-age-legend
     >
@@ -314,7 +314,7 @@ function BlameLines(props: BlameLinesProps) {
           })}
         </div>
       </div>
-      <p className="shrink-0 border-t border-zinc-200 px-3 py-1.5 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+      <p className="shrink-0 border-t border-zinc-200 px-3 py-1.5 text-[11px] text-muted dark:border-zinc-800">
         Click a commit for its change, <span aria-hidden="true">↶</span> to blame before it · click a line number to pick it, Shift+click for a range ·{' '}
         <kbd>{FIND_KEYS}</kbd> find
       </p>
@@ -357,8 +357,9 @@ const BlameRow = memo(function BlameRow(props: BlameRowProps) {
       data-sha={block.sha}
       data-marked={marked || undefined}
     >
+      {/* The age wash is a strong tint: muted text here is zinc-600 in the light theme, to keep 4.5:1. */}
       <div
-        className="relative flex min-w-0 items-center gap-1.5 border-r border-zinc-200 pr-1 pl-2.5 font-sans text-[11px] dark:border-zinc-800"
+        className="relative flex min-w-0 items-center gap-1.5 border-r border-zinc-200 pr-1 pl-2.5 font-sans text-[11px] [--muted:#52525c] dark:border-zinc-800 dark:[--muted:#9f9fa9]"
         style={{ background: hovered ? 'color-mix(in oklab, var(--age-new) 32%, transparent)' : tintWash(block.age) }}
         onMouseEnter={() => props.onHover(block.sha)}
         onMouseLeave={() => props.onHover(null)}
@@ -374,7 +375,7 @@ const BlameRow = memo(function BlameRow(props: BlameRowProps) {
               data-chunk={block.sha}
               onClick={() => props.onChunk(block.chunk)}
             >
-              <code className={cx('shrink-0 font-mono', blamed ? 'font-semibold text-sky-700 dark:text-sky-300' : 'text-zinc-600 dark:text-zinc-300')}>
+              <code className={cx('shrink-0 font-mono', blamed ? 'font-semibold text-sky-800 dark:text-sky-300' : 'text-zinc-600 dark:text-zinc-300')}>
                 {shortSha(block.sha)}
               </code>
               <span className="hidden min-w-0 truncate md:inline">{commit?.author.name}</span>
@@ -383,17 +384,17 @@ const BlameRow = memo(function BlameRow(props: BlameRowProps) {
                   ↷
                 </span>
               )}
-              {commit?.boundary && <span className="shrink-0 text-zinc-500">^</span>}
+              {commit?.boundary && <span className="shrink-0 text-muted">^</span>}
             </button>
             {time !== undefined && (
-              <span className="shrink-0 text-zinc-500 dark:text-zinc-400" title={dateTime(time)}>
+              <span className="shrink-0 text-muted" title={dateTime(time)}>
                 {shortAge(time)}
               </span>
             )}
             {block.chunk.previous && (
               <button
                 type="button"
-                className="shrink-0 rounded px-0.5 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-800 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                className="shrink-0 rounded px-0.5 text-muted hover:bg-zinc-200 hover:text-zinc-800 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                 title={`Blame before this change: at ${shortSha(block.chunk.previous.sha)}`}
                 aria-label={`Blame before ${shortSha(block.sha)}`}
                 data-before={block.sha}
@@ -405,7 +406,7 @@ const BlameRow = memo(function BlameRow(props: BlameRowProps) {
           </>
         )}
         {position === 1 && (
-          <span className="hidden min-w-0 truncate text-zinc-500 md:inline dark:text-zinc-400" title={summary}>
+          <span className="hidden min-w-0 truncate text-muted md:inline" title={summary}>
             {summary}
           </span>
         )}
@@ -413,7 +414,7 @@ const BlameRow = memo(function BlameRow(props: BlameRowProps) {
       <button
         type="button"
         className={cx(
-          'pr-2 text-right text-zinc-400 select-none hover:text-zinc-800 dark:text-zinc-500 dark:hover:text-zinc-200',
+          'pr-2 text-right text-muted select-none hover:text-zinc-800 dark:hover:text-zinc-200',
           marked && 'line-mark text-zinc-700 dark:text-zinc-200',
         )}
         aria-label={`Line ${line}`}
@@ -590,7 +591,7 @@ function FindBar({ find, onClose }: { find: Find; onClose(): void }) {
           }
         }}
       />
-      <span className="min-w-20 text-zinc-500 tabular-nums dark:text-zinc-400" aria-live="polite" data-find-count>
+      <span className="min-w-20 text-muted tabular-nums" aria-live="polite" data-find-count>
         {query === '' ? '' : matches.length === 0 ? 'No matches' : `${numberFormat.format(index + 1)} of ${count}`}
       </span>
       <button type="button" className={BUTTON} aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={matches.length === 0} onClick={() => find.step(-1)}>

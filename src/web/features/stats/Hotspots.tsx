@@ -68,7 +68,7 @@ export function HotspotsCard({ repoId, stats, span, view, sort: wanted, onView, 
       </CardHeader>
       <Notes stats={stats} />
       {rows.length === 0 ? (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">No files to list: the commits changed only excluded paths, or files that aren’t there any more.</p>
+        <p className="text-sm text-muted">No files to list: the commits changed only excluded paths, or files that aren’t there any more.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[40rem] table-fixed text-left text-xs" data-hotspots={view}>
@@ -81,7 +81,7 @@ export function HotspotsCard({ repoId, stats, span, view, sort: wanted, onView, 
               <col className="w-[28%]" />
               <col className="w-12" />
             </colgroup>
-            <thead className="text-zinc-500 dark:text-zinc-400">
+            <thead className="text-muted">
               <tr>
                 <SortHeader label={view === 'tree' ? 'Folder or file' : 'File'} sort="name" current={sort} onSort={onSort} />
                 <SortHeader label="Commits" sort="commits" current={sort} onSort={onSort} align="right" />
@@ -174,7 +174,7 @@ function HotspotRow({ repoId, stats, row, tree, sort, barSort, max, lines, range
                   type="button"
                   aria-expanded={open}
                   aria-label={`${open ? 'Close' : 'Open'} ${node.path}`}
-                  className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+                  className="text-muted hover:text-zinc-900 dark:hover:text-zinc-100"
                   onClick={() => onToggle(node.path)}
                 >
                   {open ? '▾' : '▸'}
@@ -196,7 +196,7 @@ function HotspotRow({ repoId, stats, row, tree, sort, barSort, max, lines, range
               </>
             ) : (
               <>
-                {slash !== -1 && <span className="text-zinc-500 dark:text-zinc-400">{node.path.slice(0, slash + 1)}</span>}
+                {slash !== -1 && <span className="text-muted">{node.path.slice(0, slash + 1)}</span>}
                 {name}
               </>
             )}
@@ -222,7 +222,7 @@ function HotspotRow({ repoId, stats, row, tree, sort, barSort, max, lines, range
       <td className="py-1 pl-3 text-zinc-600 dark:text-zinc-300" data-owners title={people.join(', ')}>
         <div className="truncate">
           {people.join(' · ')}
-          {more > 0 && <span className="text-zinc-500 dark:text-zinc-400"> · {plural(more, 'other')}</span>}
+          {more > 0 && <span className="text-muted"> · {plural(more, 'other')}</span>}
         </div>
       </td>
       <td className="py-1 pl-3 text-right">
@@ -270,7 +270,7 @@ function Notes({ stats }: { stats: StatsPayload }) {
   if (stats.contentsMissing) notes.push('Line counts aren’t known: renames aren’t followed either.');
   if (notes.length === 0) return null;
   return (
-    <div className="text-xs text-zinc-500 dark:text-zinc-400" data-hotspot-notes>
+    <div className="text-xs text-muted" data-hotspot-notes>
       {notes.map((note) => (
         <p key={note}>{note}</p>
       ))}

@@ -202,11 +202,11 @@ const CommitRow = memo(function CommitRow(props: CommitRowProps) {
       <div className={cx('hidden w-40 shrink-0 truncate pr-3 text-zinc-600 transition-opacity @2xl:block dark:text-zinc-400', !lit && 'opacity-35')}>
         {author?.name}
       </div>
-      <div className={cx('hidden w-16 shrink-0 font-mono text-xs text-zinc-500 transition-opacity @lg:block', !lit && 'opacity-35')}>
+      <div className={cx('hidden w-16 shrink-0 font-mono text-xs text-muted transition-opacity @lg:block', !lit && 'opacity-35')}>
         {shortSha(commit.sha)}
       </div>
       <div
-        className={cx('w-12 shrink-0 pr-3 text-right text-xs text-zinc-500 tabular-nums transition-opacity', !lit && 'opacity-35')}
+        className={cx('w-12 shrink-0 pr-3 text-right text-xs text-muted tabular-nums transition-opacity', !lit && 'opacity-35')}
         title={dateTime(commit.authorTime)}
       >
         {shortAge(commit.authorTime)}

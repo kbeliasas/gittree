@@ -292,10 +292,10 @@ export function TipLines({ title, lines }: { title: string; lines: ReadonlyArray
         <div key={line.text} className="flex items-center gap-1.5">
           {line.color && <span className="inline-block h-0.5 w-3 rounded-full" style={{ background: line.color }} />}
           <strong className="font-semibold tabular-nums">{line.value}</strong>
-          <span className="text-zinc-500 dark:text-zinc-400">{line.text}</span>
+          <span className="text-muted">{line.text}</span>
         </div>
       ))}
-      <div className="text-zinc-500 dark:text-zinc-400">{title}</div>
+      <div className="text-muted">{title}</div>
     </div>
   );
 }
@@ -307,7 +307,7 @@ export function CardHeader({ id, title, detail, children }: { id: string; title:
       <h2 id={id} className="font-semibold">
         {title}
       </h2>
-      {detail && <span className="text-xs text-zinc-500 dark:text-zinc-400">{detail}</span>}
+      {detail && <span className="text-xs text-muted">{detail}</span>}
       <div className="ml-auto flex items-center gap-2 text-xs">{children}</div>
     </div>
   );

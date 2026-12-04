@@ -241,11 +241,10 @@ function spawnGit(
 
     child.on('error', (error: NodeJS.ErrnoException) => {
       finish(() => {
-        if (error.code === 'ENOENT') {
-          const message = existsSync(req.cwd)
-            ? `git executable not found (${gitPath}). Install git 2.30 or newer.`
-            : `directory does not exist: ${req.cwd}`;
-          reject(new GitError('GIT_NOT_FOUND', message, { args: argv, cause: error }));
+        if (error.code === 'ENOENT' && !existsSync(req.cwd)) {
+          reject(new GitError('GIT_CWD_MISSING', `directory does not exist: ${req.cwd}`, { args: argv, cause: error, cwd: req.cwd }));
+        } else if (error.code === 'ENOENT') {
+          reject(new GitError('GIT_NOT_FOUND', gitNotFound(gitPath), { args: argv, cause: error }));
         } else {
           reject(new GitError('GIT_FAILED', `${describe}: ${error.message}`, { args: argv, cause: error }));
         }
@@ -269,6 +268,11 @@ function spawnGit(
         }
         const exitCode = code ?? -1;
         if (!okExitCodes.includes(exitCode)) {
+          const unusable = macOSGitProblem(stderr);
+          if (unusable) {
+            reject(new GitError('GIT_NOT_FOUND', unusable, { args: argv, exitCode, stderr }));
+            return;
+          }
           const reason = firstLine(stderr) || `exited with code ${exitCode}`;
           reject(new GitError('GIT_FAILED', `${describe}: ${reason}`, { args: argv, exitCode, stderr }));
           return;
@@ -286,6 +290,29 @@ function spawnGit(
 
 function firstLine(text: string): string {
   return text.trim().split('\n', 1)[0] ?? '';
+}
+
+const INSTALL = 'Install git 2.30 or newer';
+
+/** No git where gittree looked: what to do about it. */
+function gitNotFound(gitPath: string): string {
+  const where = gitPath.includes('/') || gitPath.includes('\\') ? `there's no git at ${gitPath} any more` : 'there’s no git command on your PATH';
+  const how = process.platform === 'darwin' ? `${INSTALL} (on macOS: xcode-select --install)` : INSTALL;
+  return `git isn’t installed: ${where}. ${how}, then start gittree again.`;
+}
+
+/**
+ * macOS's /usr/bin/git only hands over to the Command Line Tools' git (or Xcode's): without them it
+ * prints an xcrun error, and with an unaccepted Xcode license a request to accept it.
+ */
+function macOSGitProblem(stderr: string): string | null {
+  if (/^xcrun: error:/m.test(stderr)) {
+    return 'git isn’t installed: on macOS it comes with the Command Line Tools, which are missing. Install them with xcode-select --install, then start gittree again.';
+  }
+  if (/xcodebuild -license/.test(stderr)) {
+    return 'git can’t run until the Xcode license is accepted: run sudo xcodebuild -license, then start gittree again.';
+  }
+  return null;
 }
 
 /**

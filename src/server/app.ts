@@ -88,6 +88,9 @@ export async function createApp(options: AppOptions): Promise<App> {
     loggerInstance: consoleLogger('warn'),
     // Fastify's own request logs would include /auth?token=…; logRequests below redacts it.
     logController: new LogController({ disableRequestLogging: true }),
+    // Ctrl+C stops gittree at once: close() drops every connection, not only idle ones. Browsers
+    // open connections before they need them, and Node waits a minute for one that sent nothing.
+    forceCloseConnections: true,
   });
 
   const routes: string[] = [];

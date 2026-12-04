@@ -73,7 +73,7 @@ export function BranchPicker({ picks, branches, head, open, onOpenChange, onChan
         )}
         onClick={() => onOpenChange(!open)}
       >
-        <span className="text-zinc-500 dark:text-zinc-400">Branches</span>
+        <span className="text-muted">Branches</span>
         <span className="truncate font-medium" data-branch-picks>
           {label}
         </span>
@@ -108,7 +108,7 @@ export function BranchPicker({ picks, branches, head, open, onOpenChange, onChan
           <label className="mt-2 flex items-center gap-1.5">
             <input type="checkbox" checked={picks.tags} onChange={(event) => onChange({ ...picks, tags: event.target.checked })} />
             Tags
-            <span className="text-zinc-500 dark:text-zinc-400">— badges, and with All what only tags reach</span>
+            <span className="text-muted">— badges, and with All what only tags reach</span>
           </label>
           <input
             ref={filterInput}
@@ -134,8 +134,8 @@ export function BranchPicker({ picks, branches, head, open, onOpenChange, onChan
                       onChange={() => onChange(adjust(picks, branches, head, on ? { remove: [ref.name] } : { add: [ref.name] }))}
                     />
                     <span className="truncate font-mono">{ref.name}</span>
-                    {ref.kind === 'remote' && <span className="shrink-0 text-zinc-500 dark:text-zinc-400">remote</span>}
-                    {ref.name === head.branch && <span className="shrink-0 text-zinc-500 dark:text-zinc-400">checked out</span>}
+                    {ref.kind === 'remote' && <span className="shrink-0 text-muted">remote</span>}
+                    {ref.name === head.branch && <span className="shrink-0 text-muted">checked out</span>}
                   </label>
                   <button
                     type="button"
@@ -148,7 +148,7 @@ export function BranchPicker({ picks, branches, head, open, onOpenChange, onChan
                 </li>
               );
             })}
-            {listed.length === 0 && <li className="px-1 py-0.5 text-zinc-500">No branch matches.</li>}
+            {listed.length === 0 && <li className="px-1 py-0.5 text-muted">No branch matches.</li>}
           </ul>
         </div>
       )}
