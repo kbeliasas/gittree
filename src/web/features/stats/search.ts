@@ -15,6 +15,10 @@ export interface StatsSearch {
   measure?: 'lines';
   /** `0`: count changes in the excluded paths too. */
   excl?: '0';
+  /** File hotspots as a folder tree; a list of files when absent. */
+  files?: 'tree';
+  /** File hotspots' order: lines changed or name; most commits first when absent. */
+  sort?: 'lines' | 'name';
 }
 
 const MAX_NAME_LENGTH = 1_000;
@@ -29,6 +33,8 @@ export function validateStatsSearch(search: Record<string, unknown>): StatsSearc
   if (search.by === 'week' || search.by === 'month') result.by = search.by;
   if (search.measure === 'lines') result.measure = 'lines';
   if (search.excl === '0') result.excl = '0';
+  if (search.files === 'tree') result.files = 'tree';
+  if (search.sort === 'lines' || search.sort === 'name') result.sort = search.sort;
   return result;
 }
 

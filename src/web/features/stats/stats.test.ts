@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { StatsPayload } from '../../../shared/api.ts';
+import type { Habits, HotspotNode, Hotspots, StatsPayload } from '../../../shared/api.ts';
 import { commitsPerDay, contributors, punchCard, shadeScale, totals } from './aggregate.ts';
-import { historyFor } from './links.ts';
+import { kindCounts, landings, lifetimeGroups, lifetimes, spread } from './habits.ts';
+import { childrenOf, fileList, measureOf, ownersOf, parentOf, treeRows } from './hotspots.ts';
+import { historyFor, lineHistoryFor } from './links.ts';
 import { addDays, addMonths, boundsOf, bucketOf, bucketStarts, dayKey, defaultGranularity, spanOf, startOfMonth, startOfWeek } from './range.ts';
 import { validateStatsSearch } from './search.ts';
 
@@ -81,6 +83,8 @@ function payload(): StatsPayload {
       deletions: [2, 1, 0],
       files: [1, 1, 4],
     },
+    hotspots: { at: null, nodes: [], deleted: { files: 0, commits: 0, additions: 0, deletions: 0 } },
+    habits: null,
   };
 }
 
@@ -138,15 +142,122 @@ describe('links to History', () => {
   });
 });
 
+describe('File hotspots in the browser', () => {
+  const node = (path: string, folder: boolean, commits: number, additions: number, deletions: number, owners: Array<[number, number, number]> = [], people = owners.length): HotspotNode => ({
+    path,
+    folder,
+    commits,
+    additions,
+    deletions,
+    owners,
+    people,
+  });
+  const hotspots: Hotspots = {
+    at: null,
+    deleted: { files: 0, commits: 0, additions: 0, deletions: 0 },
+    nodes: [
+      node('', true, 5, 130, 10),
+      node('README.md', false, 3, 3, 1),
+      node('src', true, 4, 127, 9),
+      node('src/a.ts', false, 2, 100, 0, [[0, 1, 90], [1, 1, 10]], 3),
+      node('src/lib', true, 2, 27, 9),
+      node('src/lib/b10.ts', false, 1, 7, 9),
+      node('src/lib/b2.ts', false, 1, 20, 0),
+    ],
+  };
+
+  it('lists files by commits, lines or name, folders out', () => {
+    expect(fileList(hotspots, 'commits').map((n) => n.path)).toEqual(['README.md', 'src/a.ts', 'src/lib/b2.ts', 'src/lib/b10.ts']);
+    expect(fileList(hotspots, 'lines').map((n) => n.path)).toEqual(['src/a.ts', 'src/lib/b2.ts', 'src/lib/b10.ts', 'README.md']);
+    // Names in reading order: b2 before b10.
+    expect(fileList(hotspots, 'name').map((n) => n.path)).toEqual(['README.md', 'src/a.ts', 'src/lib/b2.ts', 'src/lib/b10.ts']);
+    expect(measureOf(hotspots.nodes[1]!, 'lines')).toBe(4);
+  });
+
+  it('shows the top folder’s entries, and the entries of the open folders', () => {
+    const children = childrenOf(hotspots, 'commits');
+    expect(treeRows(children, new Set()).map((row) => [row.node.path, row.depth, row.open])).toEqual([
+      ['src', 0, false],
+      ['README.md', 0, false],
+    ]);
+    // Equal commits: more lines first.
+    expect(treeRows(children, new Set(['src', 'src/lib'])).map((row) => row.node.path)).toEqual(['src', 'src/a.ts', 'src/lib', 'src/lib/b2.ts', 'src/lib/b10.ts', 'README.md']);
+    expect(parentOf('src/lib/b2.ts')).toBe('src/lib');
+    expect(parentOf('README.md')).toBe('');
+  });
+
+  it('names who changed a file most, by the measure', () => {
+    const a = hotspots.nodes[3]!;
+    expect(ownersOf(a, 'commits')).toEqual({ owners: [{ author: 0, share: 0.5 }, { author: 1, share: 0.5 }], more: 1 });
+    expect(ownersOf(a, 'lines', 1)).toEqual({ owners: [{ author: 0, share: 0.9 }], more: 2 });
+  });
+
+  it('links a file to History under every name it had (glob characters escaped, as the palette does)', () => {
+    expect(historyFor(payload(), { paths: ['src/lib/util.ts', 'src/util.ts', 'odd [1].ts'], from: local(2025, 1, 6), to: local(2025, 2, 1) })).toEqual({
+      q: 'after:2025-01-06 before:2025-02-01 path:src/lib/util.ts path:src/util.ts path:"odd \\\\[1\\\\].ts" merges:none',
+      matches: 'hide',
+      show: 'main',
+    });
+  });
+});
+
+describe('Branch & merge habits in the browser', () => {
+  const habits: Habits = {
+    branch: 'main',
+    line: {
+      time: [local(2025, 1, 14, 12), local(2025, 1, 13, 9), local(2025, 1, 8, 10), local(2025, 1, 6, 9)],
+      kind: ['merge', 'squash', 'direct', 'merge'],
+    },
+    merges: [
+      { sha: 'b'.repeat(40), time: local(2025, 1, 14, 12), subject: "Merge branch 'y'", branch: 'y', commits: 3, first: local(2025, 1, 4, 12) },
+      { sha: 'a'.repeat(40), time: local(2025, 1, 6, 9), subject: 'Merge topics', branch: null, commits: 0, first: null },
+    ],
+  };
+  const span = { from: local(2025, 1, 6), to: local(2025, 1, 20) };
+
+  it('counts landings per week by kind', () => {
+    const data = landings(habits, 'week', span);
+    expect(data).toMatchObject({ merge: [1, 1], squash: [0, 1], direct: [1, 0], total: [2, 2] });
+    expect(kindCounts(habits)).toEqual({ merge: 2, squash: 1, direct: 1 });
+  });
+
+  it('measures how long merged branches lived', () => {
+    const lives = lifetimes(habits);
+    expect(lives.map((life) => life.seconds)).toEqual([10 * 86_400]);
+    expect(spread([1, 2, 3, 4])).toEqual({ median: 2.5, lower: 1.75, upper: 3.25 });
+    expect(spread([])).toBeNull();
+    expect(lifetimeGroups([3600, 2 * 86_400, 10 * 86_400, 400 * 86_400])).toEqual([1, 1, 0, 1, 0, 0, 1]);
+  });
+
+  it('links a week to the line in History, and a merge to its commit', () => {
+    const stats = { refs: payload().refs, defaultBranch: 'main' };
+    expect(lineHistoryFor(stats, 'main', { from: local(2025, 1, 6), to: local(2025, 1, 13) })).toEqual({
+      show: 'main',
+      fp: true,
+      q: 'after:2025-01-06 before:2025-01-13',
+      matches: 'hide',
+    });
+    const develop = { refs: [...payload().refs, { name: 'develop', kind: 'local' as const }], defaultBranch: 'main' };
+    expect(lineHistoryFor(develop, 'develop', { from: local(2025, 1, 6) })).toEqual({ show: 'develop', fp: true, focus: 'develop', q: 'after:2025-01-06', matches: 'hide' });
+    // A merge: without First-parent, so what it brought in shows.
+    expect(lineHistoryFor(develop, 'develop', { merge: 'b'.repeat(40) })).toEqual({ show: 'develop', sel: 'b'.repeat(40) });
+    // A tag's line: just the dates.
+    expect(lineHistoryFor(stats, 'v1', { from: local(2025, 1, 6) })).toEqual({ q: 'after:2025-01-06', matches: 'hide' });
+  });
+});
+
 describe('URL', () => {
   it('keeps what it understands', () => {
-    expect(validateStatsSearch({ ref: 'main', range: '2024', by: 'month', measure: 'lines', excl: '0' })).toEqual({
+    expect(validateStatsSearch({ ref: 'main', range: '2024', by: 'month', measure: 'lines', excl: '0', files: 'tree', sort: 'name' })).toEqual({
       ref: 'main',
       range: '2024',
       by: 'month',
       measure: 'lines',
       excl: '0',
+      files: 'tree',
+      sort: 'name',
     });
+    expect(validateStatsSearch({ files: 'list', sort: 'commits' })).toEqual({});
     expect(validateStatsSearch({ ref: 'a\nb', range: '12m', by: 'day', measure: 'commits', excl: '1' })).toEqual({});
     expect(validateStatsSearch({ range: '1850' })).toEqual({});
   });

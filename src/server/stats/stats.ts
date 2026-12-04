@@ -8,14 +8,17 @@ import type { LruCache } from '../lru.ts';
 import { batches, inParallel } from '../parallel.ts';
 import type { Repo } from '../repos/repo.ts';
 import { compileExcludes } from './exclude.ts';
+import { habits } from './habits.ts';
+import { hotspots, type HotspotCommit } from './hotspots.ts';
 import { readChanges, type FileChange } from './numstat.ts';
 import type { ChangeStore } from './store.ts';
 
 /**
  * PLAN §8 Stats, from the server: the commits a branch (or every ref) reaches in a date range,
- * merges left out, each with its author, time and lines changed outside the excluded paths. The
- * browser groups them (weeks, days, people). What each commit changed is counted once and cached
- * (ChangeStore); a first run reports its progress.
+ * merges left out, each with its author, time and lines changed outside the excluded paths (the
+ * browser groups them by week, day, person and hour); where those changes went, per file and folder
+ * (File hotspots); and the branch's first-parent line with its merges (Branch & merge habits). What
+ * each commit changed is counted once and cached (ChangeStore); a first run reports its progress.
  */
 export interface StatsRequest {
   /** A branch or tag, or ALL_REFS; the default branch when absent. */
@@ -41,17 +44,25 @@ const BATCH = 500;
 const PARALLEL = 2;
 const LOG_TIMEOUT_MS = 120_000;
 
-/** `git log` format for the commits stats count: four NUL-terminated fields; `--date=raw` makes %ad "<seconds> <±hhmm>". */
-const COMMITS_FORMAT = '--format=%H%x00%aN%x00%aE%x00%ad%x00';
+/**
+ * `git log` format for the ref's commits, merges included: six NUL-terminated fields; `--date=raw`
+ * makes %ad "<seconds> <±hhmm>". With `--date-order` children come before their parents.
+ */
+const COMMITS_FORMAT = '--format=%H%x00%P%x00%aN%x00%aE%x00%ad%x00%s%x00';
+const FIELDS = 6;
 
-interface CommitInfo {
+export interface CommitInfo {
   sha: string;
+  /** First parent first; none for roots and a shallow clone's boundary. */
+  parents: string[];
   /** After .mailmap. */
   name: string;
   email: string;
+  /** Author date. */
   time: number;
   /** Minutes east of UTC. */
   tz: number;
+  subject: string;
 }
 
 export interface StatsOptions {
@@ -79,20 +90,26 @@ export async function startStats(
   const cached = options.results?.get(key);
   if (cached) return replay(cached);
 
-  const all = await listCommits(git, repo, scope.tips, signal);
-  const inRange = all.filter((commit) => (request.since === undefined || commit.time >= request.since) && (request.until === undefined || commit.time < request.until));
+  const [all, exists] = await Promise.all([listCommits(git, repo, scope.tips, signal), scope.tip ? listFiles(git, repo, scope.tip, signal) : new Set<string>()]);
+  // What stats count: commits other than merges, in the range (the newest, past the limit).
+  const counted = all.filter((commit) => commit.parents.length < 2);
+  const inRange = counted.filter((commit) => (request.since === undefined || commit.time >= request.since) && (request.until === undefined || commit.time < request.until));
   const truncated = inRange.length > STATS_COMMIT_LIMIT;
   if (truncated) inRange.length = STATS_COMMIT_LIMIT;
+  // File hotspots also read the commits after the range's oldest one, to know where renames took
+  // its files: what they changed is counted (and cached) too.
+  const oldest = inRange.at(-1);
+  const read = oldest === undefined ? [] : counted.slice(0, counted.indexOf(oldest) + 1);
   await store.load();
 
   async function* events(): AsyncGenerator<StatsEvent> {
     try {
       const progress = new Channel<StatsEvent>();
-      const counted = store.exclusive(() => count(git, repo, store, inRange, snapshot.shallow, signal, progress, options.tuning)).finally(() => progress.close());
-      counted.catch(() => {}); // awaited below, after the progress
+      const done = store.exclusive(() => count(git, repo, store, read, snapshot.shallow, signal, progress, options.tuning)).finally(() => progress.close());
+      done.catch(() => {}); // awaited below, after the progress
       yield* progress;
-      const contents = await counted;
-      const stats = summarize({ snapshot, scope, request, all, inRange, truncated, contents, store });
+      const contents = await done;
+      const stats = summarize({ snapshot, scope, request, all, counted, inRange, read, exists, truncated, contents, store });
       options.results?.set(key, stats);
       yield { type: 'done', stats };
     } catch (error) {
@@ -111,20 +128,33 @@ interface Scope {
   /** The ref counted; null: every ref. */
   ref: string | null;
   tips: string[];
+  /**
+   * The commit whose files hotspots list and whose first-parent line the habits follow: the ref's;
+   * with every ref, the default branch's (or HEAD). Null without commits.
+   */
+  tip: string | null;
+  /** The name of that line. */
+  line: string | null;
 }
 
 /** The commits a request covers: one ref's (a local branch before a remote one before a tag of the same name), or every ref's. */
 export function resolveScope(snapshot: RefsSnapshot, ref: string | undefined): Scope {
-  if (ref === ALL_REFS) return { ref: null, tips: snapshot.tips };
+  const rank: Record<RefKind, number> = { local: 0, remote: 1, tag: 2 };
+  const find = (name: string) => snapshot.refs.filter((candidate) => candidate.name === name).sort((a, b) => rank[a.kind] - rank[b.kind])[0];
+  const fallback = () => {
+    const main = snapshot.defaultBranch === null ? undefined : find(snapshot.defaultBranch);
+    if (main) return { tip: main.commit, line: main.name };
+    return { tip: snapshot.head.sha, line: snapshot.head.sha ? 'HEAD' : null };
+  };
+  if (ref === ALL_REFS) return { ref: null, tips: snapshot.tips, ...fallback() };
   const name = ref ?? snapshot.defaultBranch;
   if (name === null) {
     // No branches: HEAD alone (a repository without commits has nothing).
-    return { ref: 'HEAD', tips: snapshot.head.sha ? [snapshot.head.sha] : [] };
+    return { ref: 'HEAD', tips: snapshot.head.sha ? [snapshot.head.sha] : [], ...fallback() };
   }
-  const rank: Record<RefKind, number> = { local: 0, remote: 1, tag: 2 };
-  const match = snapshot.refs.filter((candidate) => candidate.name === name).sort((a, b) => rank[a.kind] - rank[b.kind])[0];
+  const match = find(name);
   if (!match) throw new HttpError(404, 'ref_not_found', `There is no branch or tag ${name} in this repository (any more).`);
-  return { ref: name, tips: [match.commit] };
+  return { ref: name, tips: [match.commit], tip: match.commit, line: name };
 }
 
 async function listCommits(git: GitRunner, repo: Repo, tips: readonly string[], signal: AbortSignal): Promise<CommitInfo[]> {
@@ -134,9 +164,15 @@ async function listCommits(git: GitRunner, repo: Repo, tips: readonly string[], 
     signal,
     input: `${tips.join('\n')}\n`,
     timeoutMs: LOG_TIMEOUT_MS,
-    args: ['--no-merges', '--date=raw', COMMITS_FORMAT, '--stdin'],
+    args: ['--date-order', '--date=raw', COMMITS_FORMAT, '--stdin'],
   });
   return parseCommits(output);
+}
+
+/** The files at a commit (trees only: a partial clone has them all). */
+async function listFiles(git: GitRunner, repo: Repo, commit: string, signal: AbortSignal): Promise<Set<string>> {
+  const output = await git.text('ls-tree', { cwd: repo.path, signal, args: ['-r', '-z', '--name-only'], revs: [commit] });
+  return new Set(output.split('\0').filter((path) => path !== ''));
 }
 
 const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -146,15 +182,28 @@ const RAW_DATE = /^(-?\d+) ([+-])(\d\d)(\d\d)$/;
 export function parseCommits(output: string): CommitInfo[] {
   const tokens = output.split('\0');
   const fields = tokens.length - 1;
-  if (fields % 4 !== 0 || (tokens.at(-1) ?? '').trim() !== '') throw new Error(`unexpected git log output: ${fields} fields is not a multiple of 4`);
+  if (fields % FIELDS !== 0 || (tokens.at(-1) ?? '').trim() !== '') {
+    throw new Error(`unexpected git log output: ${fields} fields is not a multiple of ${FIELDS}`);
+  }
   const commits: CommitInfo[] = [];
-  for (let i = 0; i < fields; i += 4) {
+  for (let i = 0; i < fields; i += FIELDS) {
     const raw = tokens[i]!;
     const sha = raw.startsWith('\n') ? raw.slice(1) : raw;
-    const date = RAW_DATE.exec(tokens[i + 3]!);
-    if (!SHA.test(sha) || !date) throw new Error(`unexpected git log output near commit ${JSON.stringify(sha.slice(0, 64))}`);
+    const parents = tokens[i + 1] === '' ? [] : tokens[i + 1]!.split(' ');
+    const date = RAW_DATE.exec(tokens[i + 4]!);
+    if (!SHA.test(sha) || !parents.every((parent) => SHA.test(parent)) || !date) {
+      throw new Error(`unexpected git log output near commit ${JSON.stringify(sha.slice(0, 64))}`);
+    }
     const minutes = Number(date[3]) * 60 + Number(date[4]);
-    commits.push({ sha, name: tokens[i + 1]!, email: tokens[i + 2]!, time: Number(date[1]), tz: date[2] === '-' ? -minutes : minutes });
+    commits.push({
+      sha,
+      parents,
+      name: tokens[i + 2]!,
+      email: tokens[i + 3]!,
+      time: Number(date[1]),
+      tz: date[2] === '-' ? -minutes : minutes,
+      subject: tokens[i + 5]!,
+    });
   }
   return commits;
 }
@@ -217,32 +266,40 @@ interface Summary {
   snapshot: RefsSnapshot;
   scope: Scope;
   request: StatsRequest;
+  /** Every commit the ref reaches, merges included, children first. */
   all: readonly CommitInfo[];
+  /** Those that aren't merges. */
+  counted: readonly CommitInfo[];
   inRange: readonly CommitInfo[];
+  /** The counted commits from the tip down to the range's oldest. */
+  read: readonly CommitInfo[];
+  /** Files at the scope's tip. */
+  exists: ReadonlySet<string>;
   truncated: boolean;
   contents: boolean;
   store: ChangeStore;
 }
 
-/** The payload: each counted commit's author, time and changes outside the excluded paths. */
-function summarize({ snapshot, scope, request, all, inRange, truncated, contents, store }: Summary): StatsPayload {
+/** The payload: each counted commit's author, time and changes outside the excluded paths; hotspots; habits. */
+function summarize({ snapshot, scope, request, all, counted, inRange, read, exists, truncated, contents, store }: Summary): StatsPayload {
   const filter = compileExcludes(request.exclude);
   const authors: StatsPayload['authors'] = [];
   const authorIds = new Map<string, number>();
+  const authorOf = new Map<string, number>();
   const emails: Array<Map<string, number>> = [];
   const commits: StatsPayload['commits'] = { author: [], time: [], tz: [], additions: [], deletions: [], files: [] };
   const excluded = { commits: 0, additions: 0, deletions: 0 };
   let shallowCommits = 0;
+  const changesOf = (sha: string): readonly FileChange[] =>
+    snapshot.shallow.has(sha) ? [] : ((contents ? store.get(sha) : store.names.get(sha)) ?? []);
 
   for (const commit of inRange) {
-    const boundary = snapshot.shallow.has(commit.sha);
-    if (boundary) shallowCommits++;
-    const changes: readonly FileChange[] = boundary ? [] : ((contents ? store.get(commit.sha) : store.names.get(commit.sha)) ?? []);
+    if (snapshot.shallow.has(commit.sha)) shallowCommits++;
     let additions = 0;
     let deletions = 0;
     let files = 0;
     let excludedFiles = 0;
-    for (const change of changes) {
+    for (const change of changesOf(commit.sha)) {
       if (!filter.empty && filter.excludes(change.path)) {
         excludedFiles++;
         excluded.additions += change.additions ?? 0;
@@ -263,6 +320,7 @@ function summarize({ snapshot, scope, request, all, inRange, truncated, contents
       authorIds.set(commit.name, author);
       emails.push(new Map());
     }
+    authorOf.set(commit.sha, author);
     const seen = emails[author]!;
     seen.set(commit.email, (seen.get(commit.email) ?? 0) + 1);
     commits.author.push(author);
@@ -285,10 +343,16 @@ function summarize({ snapshot, scope, request, all, inRange, truncated, contents
 
   let first: number | null = null;
   let last: number | null = null;
-  for (const commit of all) {
+  for (const commit of counted) {
     if (first === null || commit.time < first) first = commit.time;
     if (last === null || commit.time > last) last = commit.time;
   }
+  const hotspotCommits = function* (): Generator<HotspotCommit> {
+    for (const commit of read) {
+      const author = authorOf.get(commit.sha);
+      yield { inRange: author !== undefined, author: author ?? -1, changes: changesOf(commit.sha) };
+    }
+  };
   const kinds: Record<RefKind, number> = { local: 0, remote: 1, tag: 2 };
   return {
     snapshot: snapshot.id,
@@ -299,12 +363,17 @@ function summarize({ snapshot, scope, request, all, inRange, truncated, contents
       .sort((a, b) => kinds[a.kind] - kinds[b.kind] || a.name.localeCompare(b.name)),
     since: request.since ?? null,
     until: request.until ?? null,
-    history: { commits: all.length, first, last },
+    history: { commits: counted.length, first, last },
     excluded: { patterns: [...request.exclude], ...excluded },
     ...(contents ? {} : { contentsMissing: true as const }),
     ...(shallowCommits > 0 ? { shallow: true as const } : {}),
     ...(truncated ? { truncated: true as const } : {}),
     authors,
     commits,
+    hotspots: hotspots(hotspotCommits(), { at: scope.tip, exists, filter }),
+    habits:
+      scope.tip && scope.line
+        ? habits(new Map(all.map((commit) => [commit.sha, commit])), scope.tip, scope.line, { since: request.since, until: request.until })
+        : null,
   };
 }

@@ -38,6 +38,12 @@
     --heat-2: #6da7ec;
     --heat-3: #2a78d6;
     --heat-4: #184f95;
+    /* How commits landed on a branch: merges and squash merges in the dataviz palette's first two slots,
+       direct commits (most of them, and the least telling) in a recessive gray; tiles and a table carry
+       the numbers. */
+    --chart-merge: #2a78d6;
+    --chart-squash: #eb6834;
+    --chart-direct: #a1a1aa; /* zinc-400 */
   }
 
   @media (prefers-color-scheme: dark) {
@@ -71,6 +77,9 @@
       --heat-2: #1c5cab;
       --heat-3: #3987e5;
       --heat-4: #86b6ef;
+      --chart-merge: #3987e5;
+      --chart-squash: #d95926;
+      --chart-direct: #71717a; /* zinc-500 */
     }
   }
 

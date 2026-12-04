@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardE
 import { cx } from '../../lib/cx.ts';
 import { numberFormat } from '../../lib/format.ts';
 import type { HistorySearch } from '../../lib/search.ts';
+import type { Granularity } from './range.ts';
 
 /**
  * gittree's own SVG charts (the user's pick at M7 over Apache ECharts): marks in SVG, links and
@@ -160,6 +161,8 @@ interface ColumnChartProps {
   /** Per column: commits (or lines added), and lines removed. */
   up: readonly number[];
   down?: readonly number[];
+  /** `up` split into parts, stacked from the baseline in this order (`up` is then their sum). */
+  stacks?: ReadonlyArray<{ values: readonly number[]; color: string }>;
   /** Shared by the charts that are compared (the people's strips). */
   scale: ColumnScale;
   /** Room on the left for the axis labels (the same in every chart that lines up). */
@@ -178,7 +181,7 @@ const GAP = 2;
 
 /** Columns over time: up from a baseline, lines removed down from it; ≤ 24 px wide with a 2 px gap, round ends. */
 export function ColumnChart(props: ColumnChartProps) {
-  const { repoId, width, height, up, down, scale, inset, axis, xLabels, info, tip, label } = props;
+  const { repoId, width, height, up, down, stacks, scale, inset, axis, xLabels, info, tip, label } = props;
   const n = up.length;
   const plot = { left: inset, top: axis ? 6 : 2, width: Math.max(0, width - inset), height: height - (axis ? 6 : 2) - (xLabels ? X_LABELS_HEIGHT : 0) };
   const band = n > 0 ? plot.width / n : 0;
@@ -205,6 +208,21 @@ export function ColumnChart(props: ColumnChartProps) {
     return <path key={`${direction}:${i}`} d={d} fill={direction === 1 ? (down ? 'var(--chart-added)' : 'var(--chart-commits)') : 'var(--chart-removed)'} />;
   };
 
+  // Parts of a column, bottom up, a 2 px gap between them; the top one gets the round end.
+  const stacked = (i: number) => {
+    const parts = (stacks ?? []).map((stack) => ({ value: stack.values[i] ?? 0, color: stack.color })).filter((part) => part.value > 0);
+    const x = plot.left + i * band + (band - column) / 2;
+    let bottom = baseline;
+    return parts.map((part, k) => {
+      const top = bottom - Math.max(1, part.value * unit);
+      const y0 = k === 0 ? bottom : Math.min(bottom - GAP, Math.max(top + 1, bottom - GAP));
+      const r = k === parts.length - 1 ? Math.min(4, column / 2, y0 - top) : 0;
+      const d = `M${x},${y0}V${top + r}Q${x},${top} ${x + r},${top}H${x + column - r}Q${x + column},${top} ${x + column},${top + r}V${y0}Z`;
+      bottom = top;
+      return <path key={`s${i}:${k}`} d={d} fill={part.color} />;
+    });
+  };
+
   return (
     <div className="relative" style={{ height }}>
       <svg width={width} height={height} className="absolute inset-0 overflow-visible" aria-hidden="true">
@@ -227,7 +245,7 @@ export function ColumnChart(props: ColumnChartProps) {
             </g>
           ))}
         {!axis && <line x1={plot.left} x2={plot.left + plot.width} y1={baseline} y2={baseline} stroke="var(--chart-grid)" />}
-        {up.map((value, i) => bar(i, value, 1))}
+        {stacks ? up.map((_, i) => stacked(i)) : up.map((value, i) => bar(i, value, 1))}
         {down?.map((value, i) => bar(i, value, -1))}
         {xLabels?.map(({ index, text }) => (
           <text key={index} x={plot.left + index * band} y={height - 4} className="fill-zinc-500 text-[10px] dark:fill-zinc-400">
@@ -310,4 +328,37 @@ export function TableToggle({ table, onChange }: { table: boolean; onChange(tabl
       Table
     </button>
   );
+}
+
+const monthYear = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+const days = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const monthShort = new Intl.DateTimeFormat(undefined, { month: 'short' });
+const monthShortYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
+
+/** "Jan 6 – 12, 2025", "Jan 27 – Feb 2, 2025", "January 2025" (in the browser's language). */
+export function bucketLabel(by: Granularity, start: number, next: number): string {
+  if (by === 'month') return monthYear.format(start * 1000);
+  // The week's Sunday: noon before the next week starts.
+  return days.formatRange(new Date(start * 1000), new Date(next * 1000 - 12 * 3600 * 1000));
+}
+
+/** Month names under the columns, with the year at January and at the first label, never crowded. */
+export function axisLabels(by: Granularity, starts: readonly number[], width: number): Array<{ index: number; text: string }> {
+  if (starts.length === 0 || width <= 0) return [];
+  const band = width / starts.length;
+  const labels: Array<{ index: number; text: string; x: number }> = [];
+  let previous = -1;
+  starts.forEach((start, index) => {
+    // A week belongs to the month of its Sunday: a month's label sits on the week it begins in.
+    const date = new Date((by === 'week' ? start + 6 * 86_400 : start) * 1000);
+    const month = date.getFullYear() * 12 + date.getMonth();
+    if (month === previous) return;
+    previous = month;
+    const x = index * band;
+    const text = date.getMonth() === 0 || labels.length === 0 ? monthShortYear.format(date) : monthShort.format(date);
+    const last = labels.at(-1);
+    if (last && x - last.x < last.text.length * 6 + 8) return;
+    labels.push({ index, text, x });
+  });
+  return labels.map(({ index, text }) => ({ index, text }));
 }
