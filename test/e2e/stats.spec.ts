@@ -8,10 +8,12 @@ import { FIXTURE_JIRA } from '../fixtures/build.ts';
 import { fixtures, startGittree, type Gittree } from './gittree.ts';
 
 /**
- * PLAN §11 E2E for M7 part 1: the Stats view on the `stats` fixture at the fixture's "now", in UTC:
- * headline numbers, contributors per week and per person, the calendar and the punch card, links
- * into History (a person's week, a day), the keys, the filters (range, branch, excluded paths), lines,
- * the table view, and excluded paths saved in Settings. Its own settings folder (Settings is saved).
+ * PLAN §11 E2E for M7: the Stats view on the `stats` fixture at the fixture's "now", in UTC: headline
+ * numbers, contributors per week and per person, the calendar and the punch card, File hotspots (list,
+ * folder tree, order), Branch & merge habits, links into History (a person's week, a day, a file under
+ * all its names, a week's landings, a merge) and the Files view, the keys, the filters (range, branch,
+ * excluded paths, weeks or months), lines, the table views, and excluded paths saved in Settings. Its
+ * own settings folder (Settings is saved).
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -207,4 +209,102 @@ test('the palette opens the Stats view', async () => {
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/stats$/);
   await expect(tile('Commits')).toHaveText('17');
+});
+
+const hotspots = () => page.locator('[data-stats-card="hotspots"]');
+const hotspotPaths = () => hotspots().locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-hotspot')));
+const habits = () => page.locator('[data-stats-card="habits"]');
+
+test('File hotspots list the busiest files under their names at the tip; a name opens its commits, Files its history', async () => {
+  await page.goto(statsUrl);
+  await expect(hotspots()).toContainText('11 files changed in 5 folders, as named on main');
+  await expect(hotspots().locator('[data-hotspot-notes]')).toHaveText('1 file that isn’t on main any more is left out (2 commits, +30 −30 lines).');
+  expect(await hotspotPaths()).toEqual([
+    'src/app.ts',
+    'src/lib/util.ts',
+    'src/api/client.ts',
+    'package.json',
+    'README.md',
+    'src/cart/model.ts',
+    'src/cart/page.ts',
+    'src/login.ts',
+    'src/api/login.ts',
+    '.mailmap',
+    'assets/logo.png',
+  ]);
+  const app = hotspots().locator('tr[data-hotspot="src/app.ts"]');
+  await expect(app.locator('[data-commits]')).toHaveText('3');
+  await expect(app.locator('[data-lines]')).toHaveText('+15 −0');
+  await expect(app.locator('[data-owners]')).toHaveText('Bob Jones 67% · Carol Nguyen 33%');
+
+  // "Add helpers" changed src/util.ts before "Move helpers to lib" renamed it: History looks for both names.
+  await hotspots().getByRole('link', { name: 'src/lib/util.ts', exact: true }).click();
+  await expect(page).toHaveURL(/\/history\?/);
+  expect(query().get('q')).toBe('after:2024-08-05 before:2025-08-05 path:src/lib/util.ts path:src/util.ts merges:none');
+  await expect.poll(() => subjects(historyRows())).toEqual(['Move helpers to lib', 'Add helpers']);
+  await page.goBack();
+
+  await app.getByRole('link', { name: 'Files' }).click();
+  await expect(page).toHaveURL(/\/files\?/);
+  expect(query().get('path')).toBe('src/app.ts');
+  expect(query().get('at')).toBe(fixtures.repos.stats.shas.head);
+  await page.goBack();
+  await expect(tile('Commits')).toHaveText('17');
+});
+
+test('the folder tree rolls folders up and opens them; sorting by lines reorders; the URL keeps both', async () => {
+  await hotspots().getByRole('group', { name: 'Show files' }).getByRole('button', { name: 'Folders' }).click();
+  await expect(page).toHaveURL(/files=tree/);
+  expect(await hotspotPaths()).toEqual(['src', 'package.json', 'README.md', '.mailmap', 'assets']);
+  const src = hotspots().locator('tr[data-hotspot="src"]');
+  await expect(src.locator('[data-commits]')).toHaveText('11');
+  await expect(src.locator('[data-owners]')).toHaveText('Carol Nguyen 45% · Alice Smith 36% · 1 other');
+  await hotspots().getByRole('button', { name: 'Open src' }).click();
+  expect(await hotspotPaths()).toEqual(['src', 'src/api', 'src/app.ts', 'src/cart', 'src/lib', 'src/login.ts', 'package.json', 'README.md', '.mailmap', 'assets']);
+
+  await hotspots().getByRole('button', { name: /^Lines changed/ }).click();
+  await expect(page).toHaveURL(/sort=lines/);
+  expect(await hotspotPaths()).toEqual(['src', 'src/api', 'src/cart', 'src/lib', 'src/app.ts', 'src/login.ts', 'package.json', 'README.md', '.mailmap', 'assets']);
+  await expect(src.locator('[data-owners]')).toHaveText('Carol Nguyen 49% · Alice Smith 36% · 1 other');
+
+  await hotspots().getByRole('button', { name: 'Close src' }).click();
+  await hotspots().getByRole('button', { name: /^Commits/ }).click();
+  await hotspots().getByRole('group', { name: 'Show files' }).getByRole('button', { name: 'List' }).click();
+  await expect(page).not.toHaveURL(/files=|sort=/);
+});
+
+test('Branch & merge habits: how commits landed on main and how long branches lived; a week opens what landed, a branch its merge', async () => {
+  await expect(habits().locator('[data-habit="merge"]')).toHaveText('2');
+  await expect(habits().locator('[data-habit="squash"]')).toHaveText('1');
+  await expect(habits().locator('[data-habit="direct"]')).toHaveText('12');
+  await expect(habits().locator('[data-habit="lifetime"]')).toHaveText('7 days');
+  await expect(habits().locator('[data-lifetime="3–7 days"]')).toHaveText('1');
+  await expect(habits().locator('[data-lifetime="1–2 weeks"]')).toHaveText('1');
+  await expect(habits().locator('[data-longest] a')).toHaveText(['feature/cart', 'feature/login']);
+
+  await habits().getByRole('link', { name: /^Feb 24\s–\sMar 2, 2025: 1 merge\. Show in History\.$/ }).click();
+  await expect(page).toHaveURL(/\/history\?/);
+  expect(query().get('q')).toBe('after:2025-02-24 before:2025-03-03');
+  expect([query().get('show'), query().get('fp')]).toEqual(['main', '1']);
+  await expect.poll(() => subjects(historyRows())).toEqual(['Merged in feature/cart (pull request #4)']);
+  await page.goBack();
+
+  // Not First-parent: the commits the merge brought in show, marked.
+  await habits().locator('[data-longest] a').first().click();
+  await expect(page).toHaveURL(/\/history\?/);
+  expect(query().get('sel')).toBe(fixtures.repos.stats.shas['merge-cart']);
+  expect(query().get('fp')).toBeNull();
+  await expect(page.getByRole('complementary', { name: 'Selected commit' })).toContainText('feature/cart: 2 commits over 10 days');
+  await page.goBack();
+  await expect(tile('Commits')).toHaveText('17');
+});
+
+test('weeks or months for the charts over time, in the filter row', async () => {
+  const columns = page.getByRole('group', { name: 'Columns per' });
+  await columns.getByRole('button', { name: 'Months' }).click();
+  await expect(page).toHaveURL(/by=month/);
+  await expect(contributors().getByRole('link', { name: 'January 2025: 10 commits. Show in History.' })).toHaveCount(1);
+  await expect(habits().getByRole('link', { name: 'February 2025: 1 merge, 1 squash merge. Show in History.' })).toHaveCount(1);
+  await columns.getByRole('button', { name: 'Weeks' }).click();
+  await expect(page).not.toHaveURL(/by=/);
 });

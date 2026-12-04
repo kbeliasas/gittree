@@ -96,6 +96,36 @@ describe('GET /api/repos/:id/stats', () => {
     ]);
   });
 
+  it('lists hotspots under each file’s name at the tip, and the first-parent line with its merges', async () => {
+    const payload = await stats(repos.stats.dir);
+    const nodes = Object.fromEntries(payload.hotspots.nodes.map((node) => [node.path, node]));
+    const named = (owners: Array<[number, number, number]>) => owners.map(([author, commits, lines]) => [payload.authors[author]!.name, commits, lines]);
+    expect(payload.hotspots.at).toBe(repos.stats.shas.head);
+    // "Add helpers" changed src/util.ts, which "Move helpers to lib" renamed.
+    expect(nodes['src/lib/util.ts']).toMatchObject({ folder: false, commits: 2, additions: 21, deletions: 0, names: ['src/util.ts'] });
+    expect(nodes['src/app.ts']).toMatchObject({ commits: 3, additions: 15, deletions: 0 });
+    expect(named(nodes['src/app.ts']!.owners)).toEqual([
+      ['Bob Jones', 2, 13],
+      ['Carol Nguyen', 1, 2],
+    ]);
+    expect(named(nodes['src/api/login.ts']!.owners)).toEqual([['Alice Smith', 1, 6]]);
+    expect(nodes['assets/logo.png']).toMatchObject({ commits: 1, additions: 0, deletions: 0 });
+    // A folder counts a commit once; the lockfile update and the search file's commits change nothing listed.
+    expect(nodes.src).toMatchObject({ folder: true, commits: 11 });
+    expect(nodes['']).toMatchObject({ folder: true, commits: 14 });
+    for (const path of ['package-lock.json', 'dist/app.js', 'dist', 'src/search.ts', 'src/util.ts']) expect(nodes[path], path).toBeUndefined();
+    expect(payload.hotspots.deleted).toEqual({ files: 1, commits: 2, additions: 30, deletions: 30 });
+
+    const habits = payload.habits!;
+    expect(habits.branch).toBe('main');
+    const kinds = habits.line.kind.reduce<Record<string, number>>((sum, kind) => ({ ...sum, [kind]: (sum[kind] ?? 0) + 1 }), {});
+    expect(kinds).toEqual({ merge: 2, squash: 1, direct: 12 });
+    expect(habits.merges).toEqual([
+      { sha: repos.stats.shas['merge-cart'], time: T0 + 50 * DAY, subject: 'Merged in feature/cart (pull request #4)', branch: 'feature/cart', commits: 2, first: T0 + 40 * DAY },
+      { sha: repos.stats.shas['merge-login'], time: T0 + 11 * DAY, subject: "Merge branch 'feature/login'", branch: 'feature/login', commits: 2, first: T0 + 8 * DAY },
+    ]);
+  });
+
   it('counts nothing twice: a repeated request is the stored result, another range uses the cached counts', async () => {
     expect((await events(repos.stats.dir)).map((event) => event.type)).toEqual(['done']);
     const january = await events(repos.stats.dir, { since: String(T0), until: String(T0 + 26 * DAY) });
@@ -110,6 +140,11 @@ describe('GET /api/repos/:id/stats', () => {
     expect(perAuthor(await stats(repos.stats.dir, { ref: 'feature/wip' }))['Zoë Ångström']).toEqual([4, 35, 30]);
     const everything = await stats(repos.stats.dir, { ref: '*' });
     expect(everything).toMatchObject({ ref: null, history: { commits: 18 } });
+    // Every ref: hotspots list main's files, and the habits follow main's line.
+    expect(everything.hotspots.at).toBe(repos.stats.shas.head);
+    expect(everything.habits?.branch).toBe('main');
+    expect(everything.hotspots.nodes.find((node) => node.path === 'src/export.ts')).toBeUndefined();
+    expect(everything.hotspots.deleted.files).toBe(2);
     expect(everything.commits.time).toHaveLength(18);
     expect(await stats(repos.stats.dir, { ref: 'v1.0.0' })).toMatchObject({ ref: 'v1.0.0', history: { commits: 15 } });
   });

@@ -5,7 +5,7 @@ import type { StatsPayload } from '../../../shared/api.ts';
 import { Segmented } from '../../components/Controls.tsx';
 import { numberFormat, plural } from '../../lib/format.ts';
 import { contributors, type Measure, type Person } from './aggregate.ts';
-import { CARD, CardHeader, ColumnChart, TableToggle, TipLines, useTip, useWidth, type ColumnInfo, type ColumnScale } from './charts.tsx';
+import { axisLabels, bucketLabel, CARD, CardHeader, ColumnChart, TableToggle, TipLines, useTip, useWidth, type ColumnInfo, type ColumnScale } from './charts.tsx';
 import { historyFor } from './links.ts';
 import { nextBucket, type Granularity, type Span } from './range.ts';
 
@@ -20,7 +20,6 @@ interface ContributorsProps {
   span: Span;
   by: Granularity;
   measure: Measure;
-  onBy(by: Granularity): void;
   onMeasure(measure: Measure): void;
 }
 
@@ -29,7 +28,7 @@ interface ContributorsProps {
  * per person on a shared scale, busiest first. One hue for commits; lines added go up (green) and
  * lines removed down (red). Every column links to History: that week, and that person.
  */
-export function ContributorsCard({ repoId, stats, span, by, measure, onBy, onMeasure }: ContributorsProps) {
+export function ContributorsCard({ repoId, stats, span, by, measure, onMeasure }: ContributorsProps) {
   const id = useId();
   const tip = useTip();
   const [chartRef, width] = useWidth<HTMLDivElement>();
@@ -89,15 +88,6 @@ export function ContributorsCard({ repoId, stats, span, by, measure, onBy, onMea
               { value: 'lines', label: 'Lines', title: 'Lines added (up) and removed (down)' },
             ]}
             onChange={onMeasure}
-          />
-          <Segmented
-            label="Columns per"
-            value={by}
-            options={[
-              { value: 'week', label: 'Weeks', title: 'A column per week (Monday to Sunday)' },
-              { value: 'month', label: 'Months', title: 'A column per month' },
-            ]}
-            onChange={onBy}
           />
           <TableToggle table={table} onChange={setTable} />
         </CardHeader>
@@ -224,38 +214,6 @@ function ContributorsTable({ repoId, stats, people, range }: { repoId: string; s
 }
 
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-const monthYear = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
-const days = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-const monthShort = new Intl.DateTimeFormat(undefined, { month: 'short' });
-const monthShortYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
-
-/** "Jan 6 – 12, 2025", "Jan 27 – Feb 2, 2025", "January 2025" (in the browser's language). */
-export function bucketLabel(by: Granularity, start: number, next: number): string {
-  if (by === 'month') return monthYear.format(start * 1000);
-  // The week's Sunday: noon before the next week starts.
-  return days.formatRange(new Date(start * 1000), new Date(next * 1000 - 12 * 3600 * 1000));
-}
-
-/** Month names under the columns, with the year at January and at the first label, never crowded. */
-function axisLabels(by: Granularity, starts: readonly number[], width: number): Array<{ index: number; text: string }> {
-  if (starts.length === 0 || width <= 0) return [];
-  const band = width / starts.length;
-  const labels: Array<{ index: number; text: string; x: number }> = [];
-  let previous = -1;
-  starts.forEach((start, index) => {
-    // A week belongs to the month of its Sunday: a month's label sits on the week it begins in.
-    const date = new Date((by === 'week' ? start + 6 * 86_400 : start) * 1000);
-    const month = date.getFullYear() * 12 + date.getMonth();
-    if (month === previous) return;
-    previous = month;
-    const x = index * band;
-    const text = date.getMonth() === 0 || labels.length === 0 ? monthShortYear.format(date) : monthShort.format(date);
-    const last = labels.at(-1);
-    if (last && x - last.x < last.text.length * 6 + 8) return;
-    labels.push({ index, text, x });
-  });
-  return labels.map(({ index, text }) => ({ index, text }));
-}
 
 function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);

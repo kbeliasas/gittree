@@ -834,6 +834,71 @@ export const StatsQuery = z
   });
 export type StatsQuery = z.infer<typeof StatsQuery>;
 
+/** Files listed in File hotspots, at most: the busiest. Folders are always complete. */
+export const HOTSPOT_LIMIT = 20_000;
+/** Owners listed per file or folder: the top few by commits and the top few by lines. */
+export const HOTSPOT_OWNERS = 5;
+
+const Count = z.number().int().nonnegative();
+
+/** A file or folder changed in the range, with its name at the tip (renames folded in). */
+export const HotspotNode = z.object({
+  /** '' is the top folder. */
+  path: z.string(),
+  folder: z.boolean(),
+  /** Counted commits that changed it (a folder: something inside it). */
+  commits: Count,
+  additions: Count,
+  deletions: Count,
+  /** Who changed it most, by commits and by lines: [author index, commits, lines], most commits first. */
+  owners: z.array(z.tuple([Count, Count, Count])),
+  /** Everyone who changed it, listed in `owners` or not. */
+  people: Count,
+  /** A file's other names in the counted commits (before renames), for History's `path:` search. */
+  names: z.array(z.string()).optional(),
+});
+export type HotspotNode = z.infer<typeof HotspotNode>;
+
+/** PLAN §8 File hotspots: where the range's changes went, by file and folder, for the files that exist at the tip. */
+export const Hotspots = z.object({
+  /** The commit whose files are "still there": the ref's (with every ref, the default branch's). */
+  at: Sha.nullable(),
+  nodes: z.array(HotspotNode),
+  /** Files the range changed that don't exist at `at` any more: left out. */
+  deleted: z.object({ files: Count, commits: Count, additions: Count, deletions: Count }),
+  /** More than HOTSPOT_LIMIT files: only the busiest are listed (folders still count them all). */
+  truncated: z.literal(true).optional(),
+});
+export type Hotspots = z.infer<typeof Hotspots>;
+
+/** How a commit landed on a first-parent line: a merge, a squash merge (estimated from its subject), or directly. */
+export const LandingKind = z.enum(['merge', 'squash', 'direct']);
+export type LandingKind = z.infer<typeof LandingKind>;
+
+/** PLAN §8 Branch & merge habits: a branch's first-parent line in the range. */
+export const Habits = z.object({
+  /** The branch (or tag) whose line it is: the ref's, with every ref the default branch's. */
+  branch: z.string(),
+  /** The line's commits in the range, newest first, as columns. */
+  line: z.object({ time: z.array(z.number().int()), kind: z.array(LandingKind) }),
+  /** The line's merges in the range, newest first. */
+  merges: z.array(
+    z.object({
+      sha: Sha,
+      /** Author date. */
+      time: z.number().int(),
+      subject: z.string(),
+      /** The merged branch, from the subject ("Merge branch 'x'", "Merge pull request #1 from a/x", "Merged in x"); null when it doesn't say. */
+      branch: z.string().nullable(),
+      /** Commits it brought in, merges among them left out. */
+      commits: Count,
+      /** The oldest of those commits' author date: the branch's start; null when it brought none. */
+      first: z.number().int().nullable(),
+    }),
+  ),
+});
+export type Habits = z.infer<typeof Habits>;
+
 export const StatsPayload = z.object({
   snapshot: z.string(),
   /** The branch or tag the stats cover; null: every branch and tag. */
@@ -881,6 +946,9 @@ export const StatsPayload = z.object({
     /** Files changed outside the excluded paths. */
     files: z.array(z.number().int().nonnegative()),
   }),
+  hotspots: Hotspots,
+  /** Null without a branch to follow (no commits). */
+  habits: Habits.nullable(),
 });
 export type StatsPayload = z.infer<typeof StatsPayload>;
 

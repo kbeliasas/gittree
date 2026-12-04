@@ -2,6 +2,7 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { ALL_REFS, STATS_COMMIT_LIMIT, type StatsPayload } from '../../../shared/api.ts';
+import { Segmented } from '../../components/Controls.tsx';
 import { errorMessage, ViewMessage } from '../../components/Screens.tsx';
 import { ApiError } from '../../lib/api.ts';
 import { cx } from '../../lib/cx.ts';
@@ -11,7 +12,9 @@ import { setShownSnapshot } from '../repo/freshness.ts';
 import { ActivityCard } from './Activity.tsx';
 import { totals, type Measure } from './aggregate.ts';
 import { ContributorsCard } from './Contributors.tsx';
-import { boundsOf, defaultGranularity, spanOf, type Granularity } from './range.ts';
+import { HabitsCard } from './Habits.tsx';
+import { HotspotsCard } from './Hotspots.tsx';
+import { boundsOf, defaultGranularity, spanOf, type Granularity, type Span } from './range.ts';
 import { apiRef, type RangeKey, type StatsSearch } from './search.ts';
 import { useStats } from './useStats.ts';
 
@@ -51,11 +54,26 @@ export function StatsView() {
   useEffect(() => {
     if (state?.stats) setShownSnapshot(repoId, state.stats.snapshot);
   }, [repoId, state?.stats]);
+  // What the charts draw: the range up to today (all of the history: its first day to its last), by week or month.
+  const span = useMemo(() => (stats ? spanOf(boundsOfStats(stats), stats.history, today) : null), [stats, today]);
+  const by: Granularity = search.by ?? defaultGranularity(span);
 
   // Each change is a step that Back retraces (PLAN §7).
   const update = useCallback((patch: StatsSearch) => void navigate({ search: (previous) => cleanSearch({ ...previous, ...patch }) }), [navigate]);
 
-  const toolbar = <Toolbar repoId={repoId} search={search} range={range} stats={stats} progress={stats ? (state?.progress ?? null) : null} loading={loading} onChange={update} />;
+  const toolbar = (
+    <Toolbar
+      repoId={repoId}
+      search={search}
+      range={range}
+      stats={stats}
+      by={by}
+      defaultBy={defaultGranularity(span)}
+      progress={stats ? (state?.progress ?? null) : null}
+      loading={loading}
+      onChange={update}
+    />
+  );
 
   if (!stats) {
     return (
@@ -90,16 +108,23 @@ export function StatsView() {
         </p>
       )}
       <Notes stats={stats} />
-      <StatsBody repoId={repoId} stats={stats} search={search} range={range} today={today} dimmed={loading} onChange={update} />
+      <StatsBody repoId={repoId} stats={stats} search={search} range={range} span={span} by={by} dimmed={loading} onChange={update} />
     </div>
   );
 }
 
-function StatsBody(props: { repoId: string; stats: StatsPayload; search: StatsSearch; range: RangeKey; today: number; dimmed: boolean; onChange(patch: StatsSearch): void }) {
-  const { repoId, stats, search, range, today, dimmed, onChange } = props;
-  const bounds = useMemo(() => ({ ...(stats.since !== null ? { since: stats.since } : {}), ...(stats.until !== null ? { until: stats.until } : {}) }), [stats]);
-  const span = useMemo(() => spanOf(bounds, stats.history, today), [bounds, stats.history, today]);
-  const by: Granularity = search.by ?? defaultGranularity(span);
+interface BodyProps {
+  repoId: string;
+  stats: StatsPayload;
+  search: StatsSearch;
+  range: RangeKey;
+  span: Span | null;
+  by: Granularity;
+  dimmed: boolean;
+  onChange(patch: StatsSearch): void;
+}
+
+function StatsBody({ repoId, stats, search, range, span, by, dimmed, onChange }: BodyProps) {
   const measure: Measure = search.measure ?? 'commits';
   const sums = useMemo(() => totals(stats), [stats]);
 
@@ -128,10 +153,19 @@ function StatsBody(props: { repoId: string; stats: StatsPayload; search: StatsSe
             span={span}
             by={by}
             measure={measure}
-            onBy={(next) => onChange({ by: next === defaultGranularity(span) ? undefined : next })}
             onMeasure={(next) => onChange({ measure: next === 'lines' ? 'lines' : undefined })}
           />
           <ActivityCard repoId={repoId} stats={stats} span={span} />
+          <HotspotsCard
+            repoId={repoId}
+            stats={stats}
+            span={span}
+            view={search.files === 'tree' ? 'tree' : 'list'}
+            sort={search.sort ?? 'commits'}
+            onView={(view) => onChange({ files: view === 'tree' ? 'tree' : undefined })}
+            onSort={(sort) => onChange({ sort: sort === 'commits' ? undefined : sort })}
+          />
+          <HabitsCard repoId={repoId} stats={stats} span={span} by={by} />
         </div>
       </div>
     </div>
@@ -168,13 +202,16 @@ interface ToolbarProps {
   search: StatsSearch;
   range: RangeKey;
   stats: StatsPayload | null;
+  /** Columns per week or month, and which of them is the range's default. */
+  by: Granularity;
+  defaultBy: Granularity;
   progress: { done: number; total: number } | null;
   loading: boolean;
   onChange(patch: StatsSearch): void;
 }
 
 /** One row of filters above the charts: the date range first, then the branch and the excluded paths. */
-function Toolbar({ repoId, search, range, stats, progress, loading, onChange }: ToolbarProps) {
+function Toolbar({ repoId, search, range, stats, by, defaultBy, progress, loading, onChange }: ToolbarProps) {
   const years = useMemo(() => {
     if (!stats?.history.first || !stats.history.last) return [];
     const list: string[] = [];
@@ -217,6 +254,17 @@ function Toolbar({ repoId, search, range, stats, progress, loading, onChange }: 
         </select>
       </label>
       {stats && <Excludes repoId={repoId} stats={stats} counting={search.excl === '0'} onChange={onChange} />}
+      {stats && (
+        <Segmented
+          label="Columns per"
+          value={by}
+          options={[
+            { value: 'week', label: 'Weeks', title: 'A column per week (Monday to Sunday) in the charts over time' },
+            { value: 'month', label: 'Months', title: 'A column per month in the charts over time' },
+          ]}
+          onChange={(next) => onChange({ by: next === defaultBy ? undefined : next })}
+        />
+      )}
       <span className="ml-auto flex items-center gap-2 text-zinc-500 dark:text-zinc-400" data-stats-status>
         {progress ? <ProgressText progress={progress} /> : loading ? stats && 'Loading…' : stats && <>{plural(stats.history.commits, 'commit')} on {refName(stats)} in all</>}
       </span>
@@ -359,6 +407,11 @@ function ProgressText({ progress }: { progress: { done: number; total: number } 
       Counting what {plural(progress.total, 'commit')} changed: {numberFormat.format(progress.done)} done
     </span>
   );
+}
+
+/** The range the stats were counted for. */
+function boundsOfStats(stats: StatsPayload): { since?: number; until?: number } {
+  return { ...(stats.since !== null ? { since: stats.since } : {}), ...(stats.until !== null ? { until: stats.until } : {}) };
 }
 
 function refName(stats: StatsPayload): string {
