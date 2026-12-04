@@ -1,6 +1,6 @@
 {
   "name": "gittree",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Local, interactive explorer for git history",
   "type": "module",
@@ -24,7 +24,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "pnpm run build && playwright test",
-    "fixtures": "node test/fixtures/cli.ts"
+    "fixtures": "node test/fixtures/cli.ts",
+    "bench": "node scripts/bench.ts",
+    "screenshots": "node scripts/screenshots.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

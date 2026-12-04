@@ -13,3 +13,6 @@ blob-report/
 *.log
 .DS_Store
 .claude/settings.local.json
+
+# pnpm bench: the pinned benchmark repository, scratch builds and saved results
+.bench/

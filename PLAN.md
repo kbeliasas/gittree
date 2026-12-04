@@ -651,14 +651,15 @@ months and days are the browser's local time, as History's `after:` / `before:` 
 | Diffs & code | Own renderer on TanStack Virtual + Shiki (JavaScript regex engine, in a worker) | Chosen at M2 over `@git-diff-view/react` (0.1.x, own CSS, Shiki 3 adapter, no clear virtualization) and `react-diff-view` (no virtualization): full-context diffs give exact highlighting and free context expansion |
 | Charts | gittree's own SVG charts | The original pick was Apache ECharts; at M7 the user picked charts of gittree's own (no dependency, the app's light and dark theming, every column and day a real link that the keyboard reaches and E2E can click), like the hand-rolled palette and pickers |
 | Tests | Vitest, Playwright | One runner for server and web; real-browser E2E |
-| Packaging | Vite (web) + tsdown (server) → `dist/`; `pnpm link --global` gives a global `gittree` | tsdown replaces the original pick, tsup, which is no longer maintained |
+| Packaging | Vite (web) + tsdown (server) → `dist/`; a link to `dist/server/cli.js` on your `PATH` gives a global `gittree` | tsdown replaces the original pick, tsup, which is no longer maintained; pnpm 12 has no `pnpm link --global` |
 
 ## 10. Project structure
 
 ```
 GIT_TREE/
 ├── package.json            # bin: gittree → dist/server/cli.js
-├── scripts/                # pnpm dev: Vite + the API server in watch mode
+├── scripts/                # pnpm dev (Vite + the API server in watch mode), pnpm bench, pnpm screenshots
+├── docs/screenshots/       # the README's screenshots, light and dark
 ├── src/
 │   ├── shared/             # zod schemas + API types used by both sides
 │   ├── server/
@@ -679,8 +680,10 @@ GIT_TREE/
 ```
 
 One package, no workspace tooling: shared types are a folder, not a package. `pnpm dev [path]` runs Vite (with `/api`
-and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --global` installs the `gittree` command;
-`pnpm fixtures` builds the test repositories into `test/fixtures/.repos` for manual exploration.
+and `/auth` proxied) and the server in watch mode; `pnpm build` and a link to `dist/server/cli.js` in a folder on your
+`PATH` install the `gittree` command; `pnpm fixtures` builds the test repositories into `test/fixtures/.repos` for
+manual exploration; `pnpm bench [path]` times the performance budget (§11) and `pnpm screenshots` retakes the
+README's screenshots from the fixtures, both with a build of their own in `.bench/`, so `dist/` stays as it is.
 
 ## 11. Testing
 
@@ -709,7 +712,15 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
   the dark theme. Specs can run a build outside `dist/` (`GITTREE_E2E_CLI`), so a run doesn't replace the files
   under a gittree that's still running.
 - **Performance budget** (a ~10k-commit public repo): graph interactive < 1.5 s after open · 60 fps scrolling ·
-  commit details < 150 ms · diff < 300 ms · stats < 10 s cold, < 300 ms warm.
+  commit details < 150 ms · diff < 300 ms · stats < 10 s cold, ≤ 400 ms warm. Checked by hand with `pnpm bench`, not
+  in CI or E2E (timings on a busy machine make a flaky suite): a pinned clone of git-lfs v3.8.1 (9,823 commits, 2,541
+  merges) in `.bench/`, a build outside `dist/`, Chromium through Playwright, the median of 5 runs, each timed to the
+  frame that shows the result (the graph from the sign-in link to a list that answers a click, Stats from its
+  request); `--throttle 4` slows the CPU 4×, and each run compares with the last one saved. Measured at M8 (Apple M3
+  Pro): graph 0.31 s, 60 fps, details 33 ms, diff 15 ms, stats 0.87 s cold and 98 ms warm. With the CPU 4× slower,
+  everything stays within budget. Warm Stats comes closest, at 344 ms, nearly all of it the page's own work (layout,
+  the calendar's ~4,700 days, a 0.8 MB answer to parse; the request takes 15 ms); its budget is 400 ms rather than
+  the 300 ms first planned (the user's pick at M8, over making the page faster).
 
 ## 12. Milestones
 
@@ -723,7 +734,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M5 | Branches — **done** | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link. Landed as two pull requests in sequence: (1) the Branches view from the graph: one row per branch (a local branch with its upstream), ahead/behind, merged, upstream state, active/aging/stale with thresholds in Settings, filters and sorting, a details panel, copyable delete commands (`-D` only through "Copy (force)"), focus in History, a palette entry; (2) "maybe merged" via `git cherry`, plus the extras taken: a squash-merge check (`git patch-id`), a base branch picker, picking several branches for one set of commands, hosting links | M |
 | M6 | File history & blame — **done** | File finder, history across renames, blame with age tint, blame-before-change. Lands as two pull requests in sequence: (1) the Files view: the Cmd+P finder (files and folders of the revision on screen), a file's history across renames with each commit's change to it (merges per parent or conflict resolutions), History buttons in commit file lists and diffs, the palette's files open it, Show in History (`path:` terms for every name), plus the extras folder history and a hosting link to the file — **done**; (2) blame with age tint, blame before this change, `-w`, `-M -C`, `.git-blame-ignore-revs`, plus the extras line history (`git log -L`), line anchors on the hosting link, find in file — **done**; then, the user's request after M6: a file tree beside the history, with a filter — **done** | M |
 | M7 | Stats — **done** | Numstat cache, four stats views, click-through to history. Landed as two pull requests in sequence: (1) the Stats view: filters (range, branch, excluded paths), headline numbers, Contributors over time (everyone and each person, commits or lines, weeks or months), Activity (calendar and punch card), links into History, table views, a palette entry, excluded paths in Settings, the change cache with progress — **done**; (2) File hotspots (a list or a folder tree, renames folded into today's names, existing files only) with each file's and folder's owners (the extra taken), Branch & merge habits (landings per week, branch lifetimes, the longest-lived), Weeks/Months in the filter row — **done** | L |
-| M8 | Polish | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README. Lands as two pull requests in sequence: (1) the dark-mode pass with a colour-contrast check (axe) in E2E for both themes, and the empty and error states (empty, shallow and SHA-256 repositories; git missing, macOS without the Command Line Tools included; a moved or deleted repository; gittree stopped or restarted), plus the extras taken: the stopped and moved-repository screens, a SHA-256 fixture checked in every view, the contrast check — **done**; (2) a repeatable `pnpm bench` against the performance budget, and the README | S |
+| M8 | Polish — **done** | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README. Lands as two pull requests in sequence: (1) the dark-mode pass with a colour-contrast check (axe) in E2E for both themes, and the empty and error states (empty, shallow and SHA-256 repositories; git missing, macOS without the Command Line Tools included; a moved or deleted repository; gittree stopped or restarted), plus the extras taken: the stopped and moved-repository screens, a SHA-256 fixture checked in every view, the contrast check — **done**; (2) a repeatable `pnpm bench` against the performance budget (a pinned clone of git-lfs) and a check of the README, plus the extras taken: a slower CPU (`--throttle`), a comparison with the last run, `pnpm screenshots` for the README's light and dark screenshots, version 1.0.0 — **done** | S |
 
 First usable version after **M2**: browse the topology, inspect commits and diffs. M3–M7 can be reordered (for
 example, stats before search).
