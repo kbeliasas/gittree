@@ -124,21 +124,27 @@ followed), and on the right blame at the selected one (Blame, the default; the u
 A folder (picked in the tree, the finder or the path above) lists the commits that changed something inside it;
 on the right, the selected commit's files in the folder and one's diff.
 
-Stats (M7; part 1 has the filters, the headline numbers, Contributors and Activity; part 2 adds File hotspots and
-Branch & merge habits):
+Stats (M7):
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Range [Last 12 months ▾]  Branch [main (default) ▾]  [Excluding 14 patterns ▾]   17 commits on main │
+│ Range [Last 12 months ▾]  Branch [main ▾]  [Excluding 14 patterns ▾]  (Weeks|Months)  17 commits │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ Commits 17 · People 4 · Lines changed +129 −31 · Days with commits 16                            │
-│ Contributors over time                                   (Commits|Lines) (Weeks|Months) [Table]  │
+│ Contributors over time                                                  (Commits|Lines) [Table]  │
 │   Everyone     17 commits  ▇▅▃ ▂ ▂ ▂   ▂        ▃                  ▂   (columns per week, axis)  │
 │   Bob Jones     5 commits  ▃▂            ▂        ▂                    (one row per person, one   │
 │   Carol Nguyen  5 commits  ▂  ▃  ▂ ▂                                    shared scale)            │
 │ Activity  16 days with commits · busiest: Wed, Jan 15, 2025 (2 commits)                 [Table]  │
 │   calendar: a square per day, Mon–Sun rows        punch card: weekday × hour, author's own clock │
-│ File hotspots (part 2)                            Branch & merge habits (part 2)                 │
+│ File hotspots  11 files changed in 5 folders                                    (List|Folders)   │
+│   File ↓commits     Commits  Lines changed  ▬▬▬▬     Changed most by                       Files │
+│   src/app.ts              3       +15 −0    ▬▬▬▬▬▬   Bob Jones 67% · Carol Nguyen 33%      Files │
+│   src/lib/util.ts         2       +21 −0    ▬▬▬▬     Carol Nguyen 100%                     Files │
+│ Branch & merge habits  how commits landed on main                                       [Table]  │
+│   Merges 2 · Squash merges 1 (estimated) · Direct commits 12 · Branches lived 7 days (median)    │
+│   stacked columns per week: merges, squash merges, direct commits                                │
+│   how long merged branches lived (histogram)       longest-lived: feature/cart 10 days, …        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -204,7 +210,7 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
 | Blame | `git blame --porcelain --root [-w] [-M -C] --ignore-revs-file= [--ignore-rev=<hash>…] <sha> -- <path>` with `-c blame.markIgnoredLines=true -c blame.markUnblamableLines=true` (porcelain then marks `ignored` / `unblamable` lines). The empty `--ignore-revs-file=` drops the user's `blame.ignoreRevsFile` (a working-tree file); the hashes come from `.git-blame-ignore-revs` at the blamed commit (`cat-file --batch` of `<sha>:.git-blame-ignore-revs`), kept where `cat-file --batch-check` finds `<hash>^{commit}`. No `--end-of-options`: blame finds `--` itself, so its one revision must be a full hash. Before it: `ls-tree -l` (kind, size: files over 4 MB aren't blamed) and `cat-file --batch` of the blob (a NUL in the first 8000 bytes: binary). The tint's old end: `git log --max-parents=0 --format=%at <sha>` |
 | Line history | `git log -L<start>,<end>:<path> --format=… --max-count=501 <sha>` (the path goes inside `-L`, checked like other paths; git refuses pathspecs next to it). It follows renames itself; merges are listed without a patch |
 | Maybe merged (Branches view) | Branches the base doesn't reach: `git for-each-ref --no-merged=<base> --no-merged=<its twin>` · rebased or cherry-picked: `git cherry <base> <branch>` (copies marked `-`) · squash-merged: `git diff <base>...<branch>` and the base's commits since the fork that touch those files (`git log -p <branch>..<base> -- <files>`) through one `git patch-id --stable` · no changes: `git diff --name-only <base>...<branch>` is empty |
-| Stats input | The ref's commits: `git log --no-merges --date=raw --format=%H%x00%aN%x00%aE%x00%ad%x00 --stdin` (the ref's commit, or every tip). What each not yet cached changed: `git diff-tree --stdin -r -z --root -M --numstat --format=%x01%H` in batches (50 first, then 500, two at once), cached per commit in memory and in `~/.cache/gittree/changes/<repo id>.json`; a partial clone without the contents: `--no-renames --name-only` (no lines), kept in memory only |
+| Stats input | The ref's commits, merges included: `git log --date-order --date=raw --format=%H%x00%P%x00%aN%x00%aE%x00%ad%x00%s%x00 --stdin` (the ref's commit, or every tip); the files at its tip (with every ref, the default branch's): `git ls-tree -r -z --name-only <tip>`. What each commit other than a merge changed, from the range's oldest up to the tip (the newer ones tell where renames took files), when not cached yet: `git diff-tree --stdin -r -z --root -M --numstat --format=%x01%H` in batches (50 first, then 500, two at once), cached per commit in memory and in `~/.cache/gittree/changes/<repo id>.json`; a partial clone without the contents: `--no-renames --name-only` (no lines), kept in memory only. Merges, the first-parent line and what each merge brought in come from those parents: no more git calls |
 | Fetch | `git fetch --all --prune --progress` (`-c core.askPass=`, see §8) · what changed = `for-each-ref` before vs after · last fetch time = newest mtime of `FETCH_HEAD` (the worktree's, and the main worktree's: `rev-parse --git-path FETCH_HEAD --git-common-dir`) |
 
 Ahead/behind counts, "merged?", "contained in", children and merged-commit lists are computed in the browser's
@@ -228,7 +234,7 @@ complete one):
 | `GET /api/repos/:id/search?kind=path\|content\|regex&value&flags&order&limit` | NDJSON: progress events with the commits matched so far, then `done` (or `error`); git stops when the client disconnects. 400 `bad_regex`, 409 `objects_missing` before streaming |
 | `GET /api/repos/:id/tree?at` · `file-history?path&at` · `blame?path&at&ws&moves&skip` · `line-history?path&at&start&end` | File list (M3, for `path:` suggestions, the finder and the file tree) · what the path is at `at` (file, symlink, submodule, folder or missing) and its commits up to `at`, newest first: each with the file's status, name (old name at renames) and +/−, or for a folder how many files inside changed; merges only where the path differs from every parent; cached by commit and path; `contentsMissing` in a partial clone · the file's lines, porcelain groups (commit, lines, where they are in that commit's version, its file name there, `previous` commit and name, `ignored` / `unblamable`), the commits' author, time and subject, the repository's first commit time (the tint), what `.git-blame-ignore-revs` lists; `binary`; 413 `file_too_large` over 4 MB; cached by commit, path and options · the commits that changed lines `start`–`end` (at most 1,000) of the version at `at`, newest first (at most 500), each with its name, status, where the lines are in its version and its patch of them; cached. 404 `path_not_found`, 400 `not_a_file` (folders, submodules), 400 `bad_range`; partial clones 409 `objects_missing` |
 | `GET /api/repos/:id/branches/checks?base&kind` | "Maybe merged" checks of every branch the base branch (default: the default branch) doesn't reach: per branch and tip, its own commits, how many have copies in the base, whether it changes anything, the squash commit; or `contents_missing` (a partial clone) or `failed`. Cached per snapshot and base |
-| `GET /api/repos/:id/stats?ref&since&until&excl` | NDJSON (like search): `progress` while commits are counted for the first time (done of total), then `done` with the ref's commits in the range (merges left out), each with author (by name after `.mailmap`), author time and UTC offset, and lines and files changed outside the excluded paths; plus the ref's whole history span, the branches and tags to pick from, and what the excluded paths left out. `ref`: a branch or tag, `*` for every ref, the default branch when absent; `since`/`until`: author-date bounds in unix seconds; `excl=0` counts the excluded paths too. 404 `ref_not_found` before streaming. Finished stats are cached per refs snapshot and request (part 2 adds hotspots and habits) |
+| `GET /api/repos/:id/stats?ref&since&until&excl` | NDJSON (like search): `progress` while commits are counted for the first time (done of total), then `done` with the ref's commits in the range (merges left out), each with author (by name after `.mailmap`), author time and UTC offset, and lines and files changed outside the excluded paths; plus the ref's whole history span, the branches and tags to pick from, and what the excluded paths left out; File hotspots (every changed file and folder at the tip with commits, lines, owners and the file's older names; deleted files summed up; at most 20,000 files, the busiest); Branch & merge habits (the first-parent line's commits in the range with how each landed, and its merges with what they brought in). `ref`: a branch or tag, `*` for every ref, the default branch when absent; `since`/`until`: author-date bounds in unix seconds; `excl=0` counts the excluded paths too. 404 `ref_not_found` before streaming. Finished stats are cached per refs snapshot and request |
 | `POST /api/repos/:id/fetch` | NDJSON (like search): progress events (remote, phase, percent), then `done` (changed refs, last fetch time) or `error` (git's message, a hint, refs changed before the failure); git stops when the client disconnects. 409 `fetch_running` (one per repository) or `no_remotes` before streaming |
 | `GET` / `PUT /api/settings` · `POST /api/settings/scan-roots {path}` | config.json: scan roots, Jira and staleness thresholds (excluded paths with M7) and the file's revision · Save: validated per field (400 `invalid_settings` with `fields`), 409 `settings_changed` when the file changed since that revision, 409 `config_invalid` when it isn't a JSON object; other keys are kept · add one scan root and scan it |
 | `POST /cli/open {path}` | Only for a second `gittree` (bearer secret from server.json; browser requests refused): opens the path and answers a fresh one-time sign-in link to it |
@@ -481,8 +487,9 @@ coupling, release markers.
 
 Filters, in one row above the charts (date range first): range (the last 3, 6 or 12 months up to today — 12 by
 default — a calendar year, or all of the history), branch (the default branch, another branch or tag, or every ref),
-excluded paths (from Settings; **Count them too** for a moment, `excl=0`). Weeks start on Monday; weeks, months
-and days are the browser's local time, as History's `after:` / `before:` are.
+excluded paths (from Settings; **Count them too** for a moment, `excl=0`), and Weeks or Months for the charts over
+time (Contributors, habits; months by default for spans over about 13 months). Weeks start on Monday; weeks,
+months and days are the browser's local time, as History's `after:` / `before:` are.
 
 - **Charts are gittree's own SVG** (the user's pick over Apache ECharts): marks in SVG with HTML links and focus on
   top, so every column, day and name is a real link (Cmd+click opens a tab) with the same tooltip on hover and on
@@ -507,12 +514,28 @@ and days are the browser's local time, as History's `after:` / `before:` are.
 - **Excluded paths** (Settings, `stats.excludedPaths` in config.json; `.gitignore`-like patterns without `!`/`#`,
   matched name by name without regular expressions; up to 100): lines and files changed in them don't count.
   Default: lockfiles, `dist/`, `build/`, `vendor/`, `*.min.*`, `*.map` (14 patterns).
-- **File hotspots** (part 2) — commits touching and churn (+/−) per file and folder; treemap by folder plus a
-  sortable table; renames folded into the current path; each file's and folder's owners (who changed it most,
-  with their share).
-- **Branch & merge habits** (part 2; default branch, first-parent) — merges per week; share of merge vs direct
-  commits; branch lifetime = merge time − oldest merged commit (median and spread); squash merges *estimated* from
-  message patterns (GitHub `(#123)`, Bitbucket `Merged in … (pull request #N)`).
+- **File hotspots** (part 2; the user's picks) — commits and lines changed (+/−) per file and per folder: a
+  sortable list of the busiest files (by commits, lines or name; 25 at a time), switchable to a folder tree whose
+  folders roll up what changed inside them (a folder counts a commit once) and open in place. Each row has a thin
+  bar (commits, or lines added and removed), who changed it most with their share (by the order's measure; the top
+  five by commits and by lines are sent) and how many others did, and a **Files** link (its whole history and blame,
+  at the tip). Renames are folded into the name at the branch's tip: the server reads the counted commits from the
+  tip down to the range's oldest, so a rename after the range counts too. Only files that exist at the tip are
+  listed (the user's pick; rejected: listing deleted ones, marked); a note says how many deleted files changed and
+  by how much. Rejected: PLAN's first idea, a treemap plus a table (a list on one baseline reads exactly; a treemap's
+  small tiles have no labels). A name opens History with `path:` for every name the file had (glob characters
+  escaped), the range and `merges:none`, on the branch: the commits counted; a folder's, everything inside it
+  (files moved in from elsewhere show only their commits since the move).
+- **Branch & merge habits** (part 2) — the branch's first-parent line (the ref's; with every ref, the default
+  branch's): per week or month, how commits landed: merges, squash merges *estimated* from their subjects (GitHub
+  `(#123)` at the end, Bitbucket `Merged in … (pull request #N)`, Azure DevOps `Merged PR N:`; GitLab's say
+  nothing), and direct commits, as stacked columns (merges and squash merges in the palette's first two hues,
+  direct commits in a recessive gray). Branch lifetime = merge time − the oldest commit it brought in (what its
+  other parents reach and the line before it doesn't; merges among them not counted): the median and the middle
+  half, a histogram (under a day, 1–3 days, 3–7 days, 1–2 weeks, 2–4 weeks, 1–3 months, longer) and the five
+  longest-lived, named from the merge's subject (`Merge branch 'x'`, `Merge pull request #N from a/x`,
+  `Merged in x`). A column opens History with the branch alone, First-parent on and the column's dates; a branch
+  selects its merge on the branch without First-parent, so the commits it brought in show, marked.
 - **Counting** — on the server: the ref's commits in the range (at most 50,000, the newest), what each changed read
   once with `diff-tree --numstat -M` and cached per commit in memory and on disk (`~/.cache/gittree`, mode 600; a
   cache file of another format or repository is ignored), progress streamed while it counts, one count per
@@ -668,7 +691,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M4 | Repos & fetch — **done** | Settings file, recents + scan roots, Cmd+K, single instance, fetch with progress, refresh banner. Landed as three pull requests in sequence: (1) fetch with progress, Stop and a list of what changed; the "history changed" banner and Refresh; (2) Settings view (Jira and scan roots), recents, scan roots, repo switcher (header menu + home page, path suggestions, remove from Recent, folder → scan root), single instance (`--new`), the home page when started outside a repository; (3) Cmd+K palette with actions (Fetch, Reload, order, First-parent, Topology only, Branches, Settings) and recent picks | M |
 | M5 | Branches — **done** | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link. Landed as two pull requests in sequence: (1) the Branches view from the graph: one row per branch (a local branch with its upstream), ahead/behind, merged, upstream state, active/aging/stale with thresholds in Settings, filters and sorting, a details panel, copyable delete commands (`-D` only through "Copy (force)"), focus in History, a palette entry; (2) "maybe merged" via `git cherry`, plus the extras taken: a squash-merge check (`git patch-id`), a base branch picker, picking several branches for one set of commands, hosting links | M |
 | M6 | File history & blame — **done** | File finder, history across renames, blame with age tint, blame-before-change. Lands as two pull requests in sequence: (1) the Files view: the Cmd+P finder (files and folders of the revision on screen), a file's history across renames with each commit's change to it (merges per parent or conflict resolutions), History buttons in commit file lists and diffs, the palette's files open it, Show in History (`path:` terms for every name), plus the extras folder history and a hosting link to the file — **done**; (2) blame with age tint, blame before this change, `-w`, `-M -C`, `.git-blame-ignore-revs`, plus the extras line history (`git log -L`), line anchors on the hosting link, find in file — **done**; then, the user's request after M6: a file tree beside the history, with a filter — **done** | M |
-| M7 | Stats | Numstat cache, four stats views, click-through to history. Lands as two pull requests in sequence: (1) the Stats view: filters (range, branch, excluded paths), headline numbers, Contributors over time (everyone and each person, commits or lines, weeks or months), Activity (calendar and punch card), links into History, table views, a palette entry, excluded paths in Settings, the change cache with progress — **done**; (2) File hotspots with each file's and folder's owners (the extra taken), Branch & merge habits | L |
+| M7 | Stats — **done** | Numstat cache, four stats views, click-through to history. Landed as two pull requests in sequence: (1) the Stats view: filters (range, branch, excluded paths), headline numbers, Contributors over time (everyone and each person, commits or lines, weeks or months), Activity (calendar and punch card), links into History, table views, a palette entry, excluded paths in Settings, the change cache with progress — **done**; (2) File hotspots (a list or a folder tree, renames folded into today's names, existing files only) with each file's and folder's owners (the extra taken), Branch & merge habits (landings per week, branch lifetimes, the longest-lived), Weeks/Months in the filter row — **done** | L |
 | M8 | Polish | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README | S |
 
 First usable version after **M2**: browse the topology, inspect commits and diffs. M3–M7 can be reordered (for

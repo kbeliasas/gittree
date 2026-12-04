@@ -7,8 +7,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 
 > **Status:** early development (v0.1.0). The History, Branches, Files and Stats views (commit graph, search,
 > graph views, commit details and diffs; stale, merged and gone branches; a file's or folder's history, blame and
-> line history; contributors over time and activity) work, and so do Fetch, Settings, switching between
-> repositories and the Cmd+K palette. File hotspots and merge habits come next; see the [roadmap](#roadmap).
+> line history; contributors, activity, file hotspots and merge habits) work, and so do Fetch, Settings, switching
+> between repositories and the Cmd+K palette. A polish pass comes next; see the [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -186,9 +186,19 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   counts once when the repository's `.mailmap` says so.
 - **Activity:** a calendar with a square per day, darker for more commits, and a punch card of weekdays and hours
   on each author's own clock (from their commits' time zones): who commits at night, or at weekends.
-- **Every column, day and name links to History** with the matching search (`author:`, `after:`, `before:`,
-  `merges:none`), showing only those commits, on the same branch. Hover or focus anything for its numbers; the
-  arrow keys move between columns and days; **Table** shows a chart's numbers as a table.
+- **File hotspots: where is the churn?** The busiest files, by commits or by lines changed, each with who changed
+  it most and their share; or a folder tree where each folder adds up what changed inside it, so you can drill
+  down from `src/` to the file. A renamed file counts under its name today (its changes from before the rename
+  too), and files that aren't on the branch any more are left out (a note says how many).
+- **Branch & merge habits:** how commits landed on the branch (its first-parent line) per week or month: merges,
+  squash merges (estimated from their subjects: GitHub's `(#123)`, Bitbucket's `Merged in …`, Azure DevOps'
+  `Merged PR …`) and direct commits; and how long merged branches lived, from their first commit to the merge: the
+  median, the middle half, a histogram and the longest-lived ones.
+- **Every column, day, name and file links to History** with the matching search (`author:`, `after:`, `before:`,
+  `path:` with every name a file had, `merges:none`), showing only those commits, on the same branch. A week of
+  merge habits shows what landed on the branch then (First-parent); a long-lived branch selects its merge, with
+  what it brought in marked; **Files** next to a file opens its whole history and blame. Hover or focus anything
+  for its numbers; the arrow keys move between columns and days; **Table** shows a chart's numbers as a table.
 - **Excluded paths:** lines changed in lockfiles, build output (`dist/`, `build/`), vendored code, minified files
   and source maps don't count. The patterns are yours to change in Settings, much like `.gitignore`'s; **Count them
   too** includes them for a moment. A commit that changed nothing else still counts, without lines.
@@ -348,8 +358,7 @@ does your split/unified choice, which browsers store per port.
 
 ### The History view
 
-The left column lists the views. **History**, **Branches**, **Files** and **Settings** work today; **Stats** shows
-the milestone it arrives in. The header shows the repository (click its name to switch), the checked-out branch and flags such as
+The left column lists the views: **History**, **Branches**, **Files**, **Stats** and **Settings**. The header shows the repository (click its name to switch), the checked-out branch and flags such as
 *shallow clone*; on the right, **Go to…** (the palette, ⌘K), when the repository was last fetched, **Fetch** and
 **Refresh**.
 
@@ -409,10 +418,13 @@ file's (the chip above the list goes back), and the hosting link points at them.
 
 **Stats** in the left column counts the default branch's commits of the last 12 months. Above the charts, pick
 another **Range** (the last 3 or 6 months, all time, or a year) or **Branch** (or every branch and tag);
-**Excluding 14 patterns** lists the paths that don't count, says what they left out, and has **Count them too**.
-Under **Contributors over time**, switch between **Commits** and **Lines**, and between **Weeks** and
-**Months**; the rows below everyone's are the people, busiest first (**Show everyone** lists the rest). Click any
-column, day or name for those commits in History.
+**Excluding 14 patterns** lists the paths that don't count, says what they left out, and has **Count them too**;
+**Weeks** and **Months** set the columns of the charts over time. Under **Contributors over time**, switch between
+**Commits** and **Lines**; the rows below everyone's are the people, busiest first (**Show everyone** lists the
+rest). **File hotspots** lists the busiest files; click **Commits**, **Lines changed** or the name column to
+reorder, and **Folders** for the folder tree (▸ opens a folder). **Branch & merge habits** shows how commits landed
+on the branch and how long merged branches lived. Click any column, day, name or file for those commits in
+History.
 
 ### URL parameters
 
@@ -474,6 +486,8 @@ The Stats view (`/r/<repo-id>/stats`):
 | `by` | `week` or `month`: a column per week or per month. Default: weeks for a year or less, months for longer |
 | `measure=lines` | Lines added and removed instead of commits |
 | `excl=0` | Count changes in the excluded paths too |
+| `files=tree` | File hotspots as a folder tree. Default: a list of files |
+| `sort` | File hotspots' order: `lines` (lines changed) or `name`. Default: most commits first |
 
 ## Keyboard shortcuts
 
@@ -604,8 +618,10 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click a column header in the Branches view | Sort by that column; click again to reverse |
 | Tick a branch's box in the Branches view (the header's box: every branch shown) | Pick it, for one set of delete commands |
 | Click ✕ next to a recent repository | Take it off the Recent list |
-| Click a column or a day in the Stats view | Show its commits in History (a person's row: theirs) |
+| Click a column or a day in the Stats view | Show its commits in History (a person's row: theirs; merge habits: what landed on the branch) |
 | Click a person's name in the Stats view | Show their commits in History |
+| Click a file or folder in File hotspots | Show its commits of the range in History (under every name a file had); **Files**: its whole history and blame |
+| Click a long-lived branch in Branch & merge habits | Select its merge in History, with the commits it brought in marked |
 
 ## Configuration
 
@@ -863,7 +879,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M4 Repos & fetch | Fetch with progress, Stop and a list of what changed; a "history changed" banner and Refresh; Settings view, recent repositories and scan roots, a repository menu and home page, one shared gittree; the Cmd+K palette |
 | ✅ | M5 Branches | The Branches view: one row per branch with ahead/behind counts, merged and maybe merged (rebased, cherry-picked, squash-merged), upstream state and active/aging/stale (thresholds in Settings), filters and sorting, another base branch, copyable delete commands for one branch or several, links to the hosting service |
 | ✅ | M6 File history & blame | The Files view: a file tree with a filter and a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History; blame tinted by age, a commit's change from its lines, blame before a change, `.git-blame-ignore-revs`, whitespace and moved lines; line history, find in file, links to the hosting service with line anchors |
-| ◐ | M7 Stats | Done: the Stats view with contributors over time (everyone and each person, commits or lines), an activity calendar and punch card, links into History, excluded paths in Settings. Next: file hotspots with each file's and folder's owners, branch and merge habits |
+| ✅ | M7 Stats | The Stats view: contributors over time (everyone and each person, commits or lines), an activity calendar and punch card, file hotspots with their owners (a list or a folder tree), branch and merge habits (merges, squash merges, direct commits; how long branches lived), links into History, excluded paths in Settings |
 | | M8 Polish | Dark-mode pass, empty and error states, performance budget |
 
 Not planned for v1: write actions other than fetch (checkout, branch, merge, …), comparing two arbitrary
