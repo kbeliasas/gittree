@@ -610,6 +610,31 @@ months and days are the browser's local time, as History's `after:` / `before:` 
   deleted refs (a click selects the new commit) or git's error lines with a hint for authentication problems. The
   fetch keeps running while you switch views.
 
+### Empty and error states
+
+- Theme (M8): follows the system (no switch: the user's pick), gittree's own server pages too. Text keeps WCAG AA
+  contrast (4.5:1) in both themes, checked by axe in E2E over every view: secondary text is one colour,
+  `text-muted` (between zinc-500 and zinc-600 in the light theme, zinc-400 in the dark one), which holds on every
+  tint text sits on (a selection, diff lines, chips, picked lines; blame's age wash sets a darker one). Syntax
+  colours are GitHub's high-contrast themes; the light one's comment grey, too light on a word highlight, is
+  replaced by GitHub's muted grey.
+- Unusual repositories each have a fixture and a state: empty (each view says there are no commits yet, and where
+  HEAD points), shallow (a "shallow clone" label, boundary commits marked, notes in Files and Stats), detached HEAD,
+  SHA-256 (64-character hashes; the `sha256` fixture is `stats` rebuilt that way, and answers every route like it),
+  worktrees, submodules, bare and partial clones.
+- git can't run: at startup gittree says why and exits, for no git on the PATH, macOS's `/usr/bin/git` without the
+  Command Line Tools (`xcode-select --install`) and an Xcode license not accepted yet (`sudo xcodebuild -license`).
+  If git stops working while gittree runs, requests answer 503 `git_not_found` and the page says why, with Try again.
+- A repository moved or deleted (or on a disk that isn't connected): requests for it answer 410 `repo_missing` with
+  the path it was at, whether gittree opened it, it's recent or a scan found it. The page shows the path, Pick a
+  repository, Try again and Remove from Recent (when it's recent); once the folder is back, it works again.
+- gittree stopped or restarted: a request that gets no answer puts a bar on every page ("gittree isn't answering")
+  with Try again, and panels that couldn't load say the same instead of "Failed to fetch". The page asks the server
+  again when its window regains focus (at most once a second); a 401 means gittree was restarted, and the bar says
+  the tab needs a fresh link. Ctrl+C stops gittree at once: it closes open connections, which browsers keep ahead of
+  time (Node would wait a minute for one that sent nothing).
+- An address gittree has no page for: "Page not found", with a link to the repositories.
+
 ## 9. Tech stack
 
 | Layer | Choice | Why |
@@ -666,17 +691,23 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
   `UTF-8` false positive; a merge with a resolved conflict, an edit only the merge made and a clean 3-way merge,
   plus a whitespace-only commit and a GitHub-style `origin` URL (`conflicts`); blobless partial clones of `conflicts`
   and (bare) of `people`; five months of commits by four people with lockfile and `dist/` changes, a binary file, a
-  rename, merges, a squash commit and an unmerged branch (`stats`). The fixture root also holds a gittree config (Jira base URL and keys) that E2E runs and
-  previews use instead of yours.
+  rename, merges, a squash commit and an unmerged branch (`stats`), and the same history with SHA-256 object ids plus
+  a branch whose `.git-blame-ignore-revs` lists a 64-character hash (`sha256`). The fixture root also holds a gittree
+  config (Jira base URL and keys) that E2E runs and previews use instead of yours.
 - **Unit:** parsers; lane-layout invariants (one commit per cell, edges only between adjacent rows, main stays in
   lane 0) plus a snapshot per fixture; parent rewriting for focus modes; query parser; Jira matcher; stats
   aggregations.
 - **Server:** every route against fixtures via Fastify `inject`, plus a **read-only test** that calls every
   endpoint except fetch and Settings' Save (opening repositories, recents and scans included) and asserts every
   file of every fixture (refs, index, working tree, object store) is byte-identical afterwards, partial clones
-  included. The CLI's single instance runs with real processes, each with its own settings folder.
+  included. `sha256` answers every route like `stats` once ids are replaced by commit labels. The CLI's single
+  instance, its messages when git can't run and Ctrl+C with a browser's idle connection open run with real
+  processes, each with its own settings folder.
 - **E2E:** open fixture → hover/click → diff; search dim/hide; branch row → focus; blame → commit; stats
-  click-through.
+  click-through; empty, shallow and SHA-256 repositories in every view; gittree stopped or restarted, a repository
+  moved away, git that stops working (M8); colour contrast (axe's WCAG AA rule) over every view, in the light and
+  the dark theme. Specs can run a build outside `dist/` (`GITTREE_E2E_CLI`), so a run doesn't replace the files
+  under a gittree that's still running.
 - **Performance budget** (a ~10k-commit public repo): graph interactive < 1.5 s after open · 60 fps scrolling ·
   commit details < 150 ms · diff < 300 ms · stats < 10 s cold, < 300 ms warm.
 
@@ -692,7 +723,7 @@ and `/auth` proxied) and the server in watch mode; `pnpm build && pnpm link --gl
 | M5 | Branches — **done** | Branches table, staleness rules, ahead/behind, merged/gone, cleanup commands, focus link. Landed as two pull requests in sequence: (1) the Branches view from the graph: one row per branch (a local branch with its upstream), ahead/behind, merged, upstream state, active/aging/stale with thresholds in Settings, filters and sorting, a details panel, copyable delete commands (`-D` only through "Copy (force)"), focus in History, a palette entry; (2) "maybe merged" via `git cherry`, plus the extras taken: a squash-merge check (`git patch-id`), a base branch picker, picking several branches for one set of commands, hosting links | M |
 | M6 | File history & blame — **done** | File finder, history across renames, blame with age tint, blame-before-change. Lands as two pull requests in sequence: (1) the Files view: the Cmd+P finder (files and folders of the revision on screen), a file's history across renames with each commit's change to it (merges per parent or conflict resolutions), History buttons in commit file lists and diffs, the palette's files open it, Show in History (`path:` terms for every name), plus the extras folder history and a hosting link to the file — **done**; (2) blame with age tint, blame before this change, `-w`, `-M -C`, `.git-blame-ignore-revs`, plus the extras line history (`git log -L`), line anchors on the hosting link, find in file — **done**; then, the user's request after M6: a file tree beside the history, with a filter — **done** | M |
 | M7 | Stats — **done** | Numstat cache, four stats views, click-through to history. Landed as two pull requests in sequence: (1) the Stats view: filters (range, branch, excluded paths), headline numbers, Contributors over time (everyone and each person, commits or lines, weeks or months), Activity (calendar and punch card), links into History, table views, a palette entry, excluded paths in Settings, the change cache with progress — **done**; (2) File hotspots (a list or a folder tree, renames folded into today's names, existing files only) with each file's and folder's owners (the extra taken), Branch & merge habits (landings per week, branch lifetimes, the longest-lived), Weeks/Months in the filter row — **done** | L |
-| M8 | Polish | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README | S |
+| M8 | Polish | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README. Lands as two pull requests in sequence: (1) the dark-mode pass with a colour-contrast check (axe) in E2E for both themes, and the empty and error states (empty, shallow and SHA-256 repositories; git missing, macOS without the Command Line Tools included; a moved or deleted repository; gittree stopped or restarted), plus the extras taken: the stopped and moved-repository screens, a SHA-256 fixture checked in every view, the contrast check — **done**; (2) a repeatable `pnpm bench` against the performance budget, and the README | S |
 
 First usable version after **M2**: browse the topology, inspect commits and diffs. M3–M7 can be reordered (for
 example, stats before search).
