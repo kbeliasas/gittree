@@ -1,7 +1,7 @@
 ---
 name: toolchain-gotchas
-description: Silent failure modes in gittree's tooling (Node 18 on the Bash PATH, pnpm 12 release age and skill approvals, no pnpm link --global, rebuilding dist under a running gittree, TanStack's streamedQuery export, fixture .repos, TZ in web tests, formatRange spaces, Tailwind's order for same-property classes)
-keywords: [gotchas, node, pnpm, approve, skills, link, global, symlink, install, dist, rebuild, tanstack, streamedQuery, vitest, fixtures, timezone, intl, tailwind, class-order, text-muted]
+description: Silent failure modes in gittree's tooling (Node 18 on the Bash PATH, pnpm 12 release age and skill approvals, no pnpm link --global, rebuilding dist under a running gittree, Vite's relative outDir, TanStack's streamedQuery export, fixture .repos, TZ in web tests, formatRange spaces, Tailwind's order for same-property classes)
+keywords: [gotchas, node, pnpm, approve, skills, link, global, symlink, install, dist, rebuild, vite, outDir, tanstack, streamedQuery, vitest, fixtures, timezone, intl, tailwind, class-order, text-muted]
 updated: 2026-12-04
 ---
 
@@ -20,6 +20,8 @@ updated: 2026-12-04
   server code but serves the new web app, which fails on API fields the old server doesn't send. Check
   `ps aux | grep gittree` and ask the user about their own instance; restart previews after a build. E2E can run a
   scratch build instead ([[e2e-gotchas]]).
+- **Vite resolves a relative `--outDir` against its root, `src/web`:** `vite build --outDir .bench/x` writes
+  `src/web/.bench/x`, and the built CLI then says the web app isn't built. Pass an absolute path.
 - TanStack Query 5.108 exports `streamedQuery` only as `experimental_streamedQuery`.
 - `test/fixtures/.repos` (from `pnpm fixtures`) contains `*.test.ts` files; Vitest and tsconfig exclude it.
 - **Web unit tests run in Node but compile with the web tsconfig (no Node types):** a test that needs a time zone

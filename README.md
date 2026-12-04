@@ -3,13 +3,17 @@
 A local, interactive explorer for git history. Run `gittree` in a repository and read its branches, merges and
 diffs in your browser. It runs on your own machine, only reads your repository, and needs no account.
 
-![gittree's History view: a commit graph with feature branches, an octopus merge and criss-cross merges, next to the details of a selected merge commit](docs/screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-dark.png">
+  <img alt="gittree's History view: a commit graph with feature branches, topic branches merged together and criss-cross merges, next to the details of a selected merge: the branch it brought in, the branches and tags that contain it, its Jira issue and its changed files" src="docs/screenshots/history-light.png">
+</picture>
 
-> **Status:** early development (v0.1.0). The History, Branches, Files and Stats views (commit graph, search,
-> graph views, commit details and diffs; stale, merged and gone branches; a file's or folder's history, blame and
-> line history; contributors, activity, file hotspots and merge habits) work, and so do Fetch, Settings, switching
-> between repositories and the Cmd+K palette. The polish pass is under way: dark mode and the empty and error
-> states are done, a performance check comes next; see the [roadmap](#roadmap).
+> **Status:** v1.0.0, with everything planned for v1. The History, Branches, Files and Stats views (commit graph,
+> search, graph views, commit details and diffs; stale, merged and gone branches; a file's or folder's history,
+> blame and line history; contributors, activity, file hotspots and merge habits) work, and so do Fetch, Settings,
+> switching between repositories, the Cmd+K palette, dark mode and pages that say what's wrong, within the
+> [performance budget](#performance) on a repository of 10,000 commits. The [roadmap](#roadmap) says what v1
+> leaves out.
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -18,6 +22,7 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Configuration](#configuration)
 - [Safety and security](#safety-and-security)
+- [Performance](#performance)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
 - [Roadmap](#roadmap)
@@ -65,7 +70,7 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   |---|---|
   | `author:alice` | Author name or email (after `.mailmap`) |
   | `after:2025-03-01` · `before:1y` | Author date on or after / before a date (`YYYY-MM-DD`, `today`, `yesterday`) or an age (`3d`, `2w`, `6m`, `1y`) |
-  | `ref:release/*` | Commits a branch or tag points at; `*` and `?` match anything, and `origin/x` also matches as `x` |
+  | `ref:release/*` | Commits a branch or tag points at; `*` matches any run of characters and `?` one (the whole name has to match), and `origin/x` also matches as `x` |
   | `jira:SHOP-12` · `jira:SHOP` | Commits that mention the issue (or any issue of the project), and the commits of branches named after it |
   | `merges:only` · `merges:none` | Only merge commits, or no merge commits |
   | `path:src/api` · `path:**/*.md` | Commits that changed a file or anything in a folder. With `*`, `?` or `[` it's a git glob: `*` stays within one folder, `**` crosses folders (`*.md` is top-level only) |
@@ -74,7 +79,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   | `"fix login"` | A phrase; quotes also hold values with spaces: `author:"Alice Smith"` |
   | `-term` | Leaves out what the term matches: `-author:bob`, `-wip` |
 
-- Every term has to match; the same token twice matches either value (`author:alice author:bob`).
+- Every term has to match; a repeated `author:`, `ref:`, `jira:`, `path:`, `content:` or `regex:` matches either
+  value (`author:alice author:bob`).
 - **Matches: Dim** keeps the whole graph and dims the other commits; **Hide** shows only the matches, laid out on
   their own and linked through the commits in between.
 - Suggestions complete token names, authors (most commits first), branches and tags, Jira keys, dates, and the
@@ -99,14 +105,19 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - Parents and children as links, the refs pointing at the commit, and the branches and tags that contain it.
 - For a merge: which branch it brought in, how many commits and over how long (`feature/login: 12 commits over 3
   days`). Those commits are marked in the graph; hover the summary to light them up.
-- Changed files grouped by folder, with their status (added, modified, deleted, renamed with similarity, copied,
-  type changed) and `+`/`−` line counts.
-- Copy buttons for the hash and file paths, and a link to the commit on its hosting service: GitHub, GitLab,
-  Bitbucket (cloud and Server/Data Center), Azure DevOps, Codeberg, Gitea/Forgejo or SourceHut, recognized from
-  the URL of the `origin` remote (else `upstream`, else the first remote). The link is built locally: no API
-  calls, and credentials in a remote URL never end up in it.
+- Changed files grouped by folder, with their status (added, modified, deleted, renamed or copied with the old
+  name, type changed) and `+`/`−` line counts; a renamed file's diff says how similar the two versions are.
+- A copy button for the hash (a diff or a blame has **Copy path**), and a link to the commit on its hosting
+  service: GitHub, GitLab, Bitbucket (cloud and Server/Data Center), Azure DevOps, Codeberg, Gitea/Forgejo or
+  SourceHut, recognized from the URL of the `origin` remote (else `upstream`, else the first remote). The link is
+  built locally: no API calls, and credentials in a remote URL never end up in it.
 
 ### Diffs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/diff-dark.png">
+  <img alt="A split diff of src/cart.ts in gittree: syntax colours, the changed words marked inside the changed line, and the unchanged lines folded around the change" src="docs/screenshots/diff-light.png">
+</picture>
 
 - gittree's own diff viewer, split or unified. Your choice is remembered; until you make one, diffs are split on
   screens at least 1280 px wide.
@@ -121,6 +132,11 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   changed lines wait for a click on **Load diff**.
 
 ### File history & blame
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/files-dark.png">
+  <img alt="gittree's Files view: the file tree, the history of src/cart.ts across a rename, and its blame tinted from new to old, with three lines picked for their history" src="docs/screenshots/files-light.png">
+</picture>
 
 - **How did this file get here?** The Files view lists the commits that changed a file, newest first, and follows
   it across renames: each row has the change (added, modified, renamed, deleted), its `+`/`−` lines and where a
@@ -146,10 +162,15 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - **Browse the files:** a tree beside the history lists the folders and files of the commit you're looking at.
   Click a folder to open it and a file for its history; a folder's **History** button lists the commits that
   changed something inside it. **Filter files** narrows the tree to matching names (`api/lo`: matching paths).
-- Or pick a file or folder with the finder (⌘P), the **History** button next to a changed file in History, or
-  the ⌘K palette. A link opens the file at that commit on its hosting service.
+- Or pick a file or folder with the finder (⌘P), or a file with the **History** button next to a changed file in
+  History or with the ⌘K palette. A link opens the file at that commit on its hosting service.
 
 ### Branches
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/branches-dark.png">
+  <img alt="gittree's Branches view: each branch with its last commit, ahead and behind main, merged or maybe merged, its upstream and whether it's active, aging, stale or gone, next to a merged branch's details and the command that deletes it" src="docs/screenshots/branches-light.png">
+</picture>
 
 - **Which branches can go?** The Branches view lists every branch once: a local branch together with the remote
   branch it tracks, and each remote branch no local branch tracks. For each one: its last commit and who made it,
@@ -176,6 +197,11 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - Counted in the browser from the loaded history; only the "maybe merged" checks run git.
 
 ### Stats
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/stats-dark.png">
+  <img alt="gittree's Stats view: headline numbers, contributors over time for everyone and for each person, and the start of the activity calendar" src="docs/screenshots/stats-light.png">
+</picture>
 
 - **Who works on what, and when?** The Stats view counts the commits of the default branch (or another branch, a
   tag, or every branch and tag) in the last 12 months (or the last 3 or 6, a calendar year, or all of the
@@ -317,7 +343,7 @@ gittree finds the repository the path belongs to (a work tree or any folder in i
 folder or a bare repository), starts a server on `127.0.0.1` and opens the History view in your default browser:
 
 ```text
-gittree 0.1.0 · shop (/Users/you/code/shop)
+gittree 1.0.0 · shop (/Users/you/code/shop)
 Listening on http://127.0.0.1:52817. Open this one-time sign-in link:
 
   http://127.0.0.1:52817/auth?token=…
@@ -333,6 +359,8 @@ gittree is running already, on port 52817: opened api (/Users/you/code/api).
 Open this one-time sign-in link (valid for 10 minutes):
 
   http://127.0.0.1:52817/auth?token=…
+
+Use --new to start a separate gittree.
 ```
 
 Started in a folder that isn't in a repository, gittree opens its home page instead: the repositories you opened
@@ -362,9 +390,10 @@ does your split/unified choice, which browsers store per port.
 
 ### The History view
 
-The left column lists the views: **History**, **Branches**, **Files**, **Stats** and **Settings**. The header shows the repository (click its name to switch), the checked-out branch and flags such as
-*shallow clone*; on the right, **Go to…** (the palette, ⌘K), when the repository was last fetched, **Fetch** and
-**Refresh**.
+The left column lists the views: **History**, **Branches**, **Files**, **Stats** and **Settings**. The header
+shows **gittree** (a link to the home page), the repository (click its name to switch), the checked-out branch and
+flags such as *shallow clone*; on the right, **Go to…** (the palette, ⌘K), when the repository was last fetched,
+**Fetch**, **Refresh**, and the versions of gittree and git.
 
 1. **Read the topology.** Hover commits to follow their branch lines, and hold Alt/⌥ to see a commit's
    ancestors. Switch between **Date** and **Topo** order in the toolbar.
@@ -397,7 +426,7 @@ The left column lists the views: **History**, **Branches**, **Files**, **Stats**
 **Maybe merged** or **Gone** to see only those (branches with any of them), or type part of a name or an author to
 narrow the list; **vs** picks the branch they are compared with. Select a branch, by clicking its row or with ↑/↓,
 for its details and the commands that delete it: **Copy commands** (or **Copy (force)**, for a branch with commits
-the default branch doesn't have) puts them on the clipboard. To delete several, tick their boxes (or press Space on
+the compared branch doesn't have) puts them on the clipboard. To delete several, tick their boxes (or press Space on
 each): the panel then shows one set of commands for all of them. Click a branch's name, or press Enter, to focus
 it in History.
 
@@ -515,11 +544,14 @@ The Stats view (`/r/<repo-id>/stats`):
 | <kbd>b</kbd> | Open the Branches picker |
 | Hold <kbd>Alt</kbd>/<kbd>⌥</kbd> while hovering | Light up all ancestors of the hovered commit |
 
+<kbd>Esc</kbd> also closes the Branches picker, a branch badge's menu (<kbd>↓</kbd> <kbd>↑</kbd> move in it), the
+**Tickets** list and a fetch's result.
+
 **In the search bar**
 
 | Key | Action |
 |---|---|
-| <kbd>↓</kbd> <kbd>↑</kbd> | Choose a suggestion |
+| <kbd>↓</kbd> <kbd>↑</kbd> | Choose a suggestion; <kbd>↓</kbd> also brings closed suggestions back |
 | <kbd>Tab</kbd> | Complete with the chosen (or first) suggestion |
 | <kbd>Enter</kbd> | Take the chosen suggestion; without one, jump to the first match |
 | <kbd>Esc</kbd> | Close the suggestions; again to go back to the commit list |
@@ -556,7 +588,7 @@ In the Branches view:
 | <kbd>Space</kbd> | Pick the selected branch for deleting together with others, or drop it |
 | <kbd>Enter</kbd> | Focus the selected branch in History |
 | <kbd>Esc</kbd> | Clear the selection |
-| <kbd>/</kbd> | Go to the filter field; <kbd>Enter</kbd> or <kbd>↓</kbd> there goes back to the list |
+| <kbd>/</kbd> | Go to the filter field; <kbd>Enter</kbd> or <kbd>↓</kbd> there goes back to the list, and <kbd>Esc</kbd> clears it (once it's empty, goes back too) |
 
 In the Stats view (one column, day or hour of a chart has the focus; <kbd>Tab</kbd> moves between charts):
 
@@ -566,6 +598,7 @@ In the Stats view (one column, day or hour of a chart has the focus; <kbd>Tab</k
 | <kbd>↑</kbd> <kbd>↓</kbd> | In the calendar: the day before / after; in the punch card: the weekday above / below |
 | <kbd>Home</kbd> <kbd>End</kbd> | First / last column, day or hour |
 | <kbd>Enter</kbd> | Show the column's or day's commits in History |
+| <kbd>Esc</kbd> | Close the **Excluding N patterns** panel |
 
 In the repository menu (click the repository's name in the header) and on the home page:
 
@@ -574,7 +607,10 @@ In the repository menu (click the repository's name in the header) and on the ho
 | <kbd>↓</kbd> <kbd>↑</kbd> | Choose a repository, or a suggested folder while you type a path |
 | <kbd>Enter</kbd> | Open the chosen repository (without one: the first match, or the path as typed) |
 | <kbd>Tab</kbd> | While typing a path: go into the chosen (or first) suggested folder |
-| <kbd>Esc</kbd> | Close the menu |
+| <kbd>Esc</kbd> | Close the menu; on the home page, clear the field |
+
+The scan-root field in Settings suggests folders the same way: <kbd>↓</kbd> <kbd>↑</kbd> choose one, <kbd>Tab</kbd>
+(or <kbd>Enter</kbd> on a chosen one) goes into it, and <kbd>Enter</kbd> adds the folder as typed.
 
 **With a diff open**
 
@@ -650,7 +686,7 @@ overwrite changes made to the file after the Settings page loaded it.
 
 | Key | Meaning |
 |---|---|
-| `scanRoots` | Folders whose repositories the repository menu and the home page list (up to 20): full paths, or starting with `~`. gittree looks 4 folders deep and skips hidden folders, dependencies (`node_modules`, `vendor`, `venv`) and build output (`build`, `dist`, `target`, …). None by default |
+| `scanRoots` | Folders whose repositories the repository menu and the home page list (up to 20): full paths, or starting with `~`. gittree looks 4 folders deep and skips hidden folders, dependencies (`node_modules`, `vendor`, `venv`) and build output (`build`, `dist`, `target`, …), and stops after 20,000 folders per root (the repository menu says so next to it). None by default |
 | `jira.baseUrl` | Your Jira's http(s) address. Issue keys link to `<baseUrl>/browse/<KEY>` |
 | `jira.projectKeys` | Project keys to look for, as a list or one string (`"SHOP, OPS"`). Without them, gittree uses a generic pattern |
 | `staleness.agingAfterDays` | Days without commits before a branch is *aging* in the Branches view. Default: 30 |
@@ -677,16 +713,18 @@ gittree is designed to be safe to point at any repository on your machine.
 - It never takes git's optional locks (`GIT_OPTIONAL_LOCKS=0`), so it doesn't compete with your IDE for
   `index.lock`. Terminal prompts are off, external diff tools and textconv filters never run, and variables such
   as `GIT_DIR` in your shell can't redirect it.
-- Blame reads only the commit it blames: never a file from your working tree (`--contents`), and not the file
-  your `blame.ignoreRevsFile` setting names; it uses `.git-blame-ignore-revs` from that commit instead.
+- Blame reads the file as of the commit it blames, never your working-tree copy (`--contents`). The revisions
+  your `blame.ignoreRevsFile` setting lists don't apply (git still opens that file; see
+  [Troubleshooting](#troubleshooting)): gittree uses `.git-blame-ignore-revs` from that commit instead.
 - In a partial clone (for example `git clone --filter=blob:none`), git would download missing file contents
   whenever a command needs them. gittree turns that off (`GIT_NO_LAZY_FETCH=1`): where contents aren't stored
   locally, a commit's file list and a file's history have no line counts or renames, diffs, blame and line history
   say so and name the git command that would download them, `content:` and `regex:` searches say they can't
   run, and Stats count files but no lines. This needs git 2.44 or newer; older
   git ignores the setting and may still download them. In a bare partial clone, `.mailmap` may not be applied.
-- A test calls every endpoint on every fixture repository, partial clones included, and checks that no file in
-  them changed: refs, index, working tree and object store stay byte-for-byte the same.
+- A test calls every endpoint except Fetch on every fixture repository (sign-in and saving Settings never touch
+  one), partial clones included with git 2.44 or newer, and checks that no file in them changed: refs, index,
+  working tree and object store stay byte-for-byte the same.
 - gittree's own files live in its settings and cache folders (see [Configuration](#configuration)). Scanning the scan roots
   and suggesting folders while you type a path read folder names only.
 - The one exception is the **Fetch** button: `git fetch --all --prune`, which updates remote-tracking branches,
@@ -697,7 +735,7 @@ gittree is designed to be safe to point at any repository on your machine.
 
 **Nothing else can reach it.**
 
-- The server listens on `127.0.0.1` only, on a random port.
+- The server listens on `127.0.0.1` only, on a random port unless you pass `--port`.
 - Every request needs the cookie from the one-time sign-in link (HttpOnly, SameSite=Strict, named after the port).
 - The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, which defeats DNS rebinding. `Origin` and
   `Sec-Fetch-Site` are checked too, so other websites, including other servers on `localhost`, can't call the
@@ -713,6 +751,45 @@ gittree is designed to be safe to point at any repository on your machine.
 
 Found a way around any of this? Please report it privately, for example through GitHub's private vulnerability
 reporting, rather than in a public issue.
+
+## Performance
+
+gittree is made for repositories of up to about 10,000 commits (of a bigger one, it shows the newest 10,000).
+[PLAN.md](PLAN.md) sets a budget for each step, and `pnpm bench` checks it on git-lfs v3.8.1, a public repository
+of 9,823 commits, 2,541 of them merges:
+
+| Step | Budget | Measured | With a 4× slower CPU |
+|---|---|---|---|
+| Opening History, until the commit list answers a click | < 1.5 s | 0.31 s | 0.62 s |
+| Scrolling the commit list | 60 fps | 60 fps | 60 fps |
+| A commit's details, from the click | < 150 ms | 33 ms | 43 ms |
+| A diff, from the click | < 300 ms | 15 ms | 32 ms |
+| Stats of the whole history, the first time (counting what every commit changed) | < 10 s | 0.87 s | 1.18 s |
+| Stats again, once counted | ≤ 400 ms | 98 ms | 344 ms |
+
+Medians of 5 runs of gittree 1.0.0 on an Apple M3 Pro (36 GB) with macOS 27.2, Node 24.18, git 2.50.1 and
+Chromium 159. The last column slows the browser's CPU down 4 times, like an older laptop. There, opening Stats
+again comes closest to its budget, and nearly all of that time is the page's own work: laying out and drawing the
+charts and the calendar, and reading a 0.8 MB answer. gittree's own request takes 15 ms.
+
+### Running the bench
+
+```bash
+pnpm bench                 # git-lfs v3.8.1, cloned into .bench/ on the first run (about 21 MB)
+pnpm bench ~/code/shop     # another repository
+pnpm bench --throttle 4    # with the browser's CPU slowed down 4 times
+```
+
+Each run builds gittree into `.bench/build` (`dist/` stays as it is) and starts it with settings and a cache of
+its own, so nothing is counted yet and your recent repositories stay out of it. It times each step in Chromium,
+to the frame that shows the result: History opened in a fresh browser each run, the details of 10 commits and a
+diff of each, 2 seconds of brisk scrolling, and Stats counted from nothing, then opened again. It prints each
+median with the slowest run, the budget and how long gittree's own request took, and exits with 1 when something
+is over the budget.
+
+The numbers are saved in `.bench/results`, one file per repository and CPU speed, and the next run shows what
+changed since. `--runs <n>` sets the runs per step (default 5), and `--no-build` measures the last build again.
+Before the first run, install Playwright's browser with `pnpm exec playwright install chromium`.
 
 ## Troubleshooting
 
@@ -731,13 +808,27 @@ different browser. Run `gittree` again: it prints a fresh link to the running gi
 was open. Run `gittree` again and open the link it prints. If gittree came back on its own, **Try again** picks up
 where you were; a bar that says the tab isn't signed in any more needs the new link.
 
-**`gittree (another build) is running on port …; starting a new one`.** You rebuilt gittree while an older one
-was running: the new one doesn't hand repositories to the old one. Stop the old one (Ctrl+C in its terminal) once
-you're done with its tabs.
+**"gittree isn’t running".** The same, before the page could load: gittree was stopped or restarted. Run `gittree`
+again and open the link it prints.
+
+**"This repository isn’t in gittree’s lists".** The link (a bookmark, say) points at a repository gittree doesn't
+list any more: it was removed from Recent, or isn't in a scan root. Open it by its path on the home page (**Pick a
+repository**), or with `gittree <path>`.
+
+**"Page not found".** The address isn't one of gittree's pages: a mistyped or old link. **Pick a repository** goes
+to the home page.
+
+**"Request blocked".** gittree answers only at `127.0.0.1:<port>` or `localhost:<port>`, and only its own pages:
+an address with another host name (another name for your machine, a proxy) or a link from another website is
+turned away. Use the address gittree printed.
+
+**`gittree (another build) is running on port …; starting a new one`** (or `(version …)` in its place). You
+rebuilt or upgraded gittree while an older one was running: the new one doesn't hand repositories to the old one.
+Stop the old one (Ctrl+C in its terminal) once you're done with its tabs.
 
 **`port 4790 is already in use`.** Pick another `--port`, or leave it out for a random free one.
 
-**gittree reads an option as a path** (`path not found: --version`, `expected at most one path`). You probably
+**gittree reads an option as a path** (`path not found: …/--version`, `expected at most one path`). You probably
 ran `pnpm start -- …`: pnpm passes the `--` on to gittree, which treats everything after it as paths. Drop the
 `--`.
 
@@ -758,12 +849,13 @@ gittree again.
 **"gittree can’t run git".** git stopped working while gittree ran (it was uninstalled, or a macOS update removed
 the Command Line Tools). The page says why; fix that as above, then click **Try again**.
 
-**"… isn’t a git repository: showing your repositories".** gittree was started in (or pointed at) a folder
+**`… isn't a git repository: showing your repositories`.** gittree was started in (or pointed at) a folder
 outside any repository, so it shows the home page. Pick a repository there, type the path of one, or, if the
 folder holds repositories, add it as a scan root.
 
 **A repository is missing from the repository menu.** It isn't recent and isn't in a scan root, or it's deeper
-than 4 folders below one, or inside a skipped folder (hidden, `node_modules`, `build`, …). Type its path, or add
+than 4 folders below one, or inside a skipped folder (hidden, `node_modules`, `build`, …), or the scan of a big
+root (your home folder, say) stopped after 20,000 folders, which the menu notes next to it. Type its path, or add
 its parent folder in Settings. After cloning a new repository into a scan root, click **Rescan**.
 
 **"This repository isn’t there any more".** Its folder was moved, renamed or deleted, or it's on a disk that
@@ -833,8 +925,11 @@ when the server restarts. The dev server never takes repositories from a later `
 | `pnpm test:watch` | Vitest in watch mode |
 | `pnpm test:e2e` | Build, then run the end-to-end tests in Playwright's Chromium |
 | `pnpm fixtures [dir]` | Build the fixture repositories (default: `test/fixtures/.repos`) |
+| `pnpm bench [path] [options]` | Time gittree against the performance budget (see [Performance](#performance)) |
+| `pnpm screenshots` | Retake the README's screenshots, light and dark, from the fixture repositories into `docs/screenshots` |
 
-Before the first `pnpm test:e2e`, install Playwright's browser with `pnpm exec playwright install chromium`.
+Before the first `pnpm test:e2e`, `pnpm bench` or `pnpm screenshots`, install Playwright's browser with
+`pnpm exec playwright install chromium`. The last two build gittree into `.bench/build`, so `dist/` stays as it is.
 
 `pnpm test:e2e` builds into `dist/`, which replaces the files under a gittree that's still running from it (your
 own, if `gittree` links to this checkout). To leave `dist/` alone, build somewhere else and point the specs there:
@@ -895,8 +990,11 @@ src/
                view, Stats view and its charts
 test/
   fixtures/    builder for the fixture repositories
-  graph/       lane-layout snapshots, one per fixture and graph order; the Branches view's counts against git's
+  graph/       lane-layout snapshots of most fixtures in both orders; the Branches view's counts against git's
+  helpers/     the test app and git helpers the server tests share
   e2e/         Playwright specs
+scripts/       pnpm dev (Vite and the API server in watch mode), pnpm bench, pnpm screenshots
+docs/          the README's screenshots
 PLAN.md        product plan: decisions, architecture, milestones
 ```
 
@@ -907,7 +1005,7 @@ than a JavaScript git library, for full fidelity (all refs, renames, `.mailmap`,
 
 ## Roadmap
 
-gittree follows the milestones in [PLAN.md](PLAN.md):
+gittree follows the milestones in [PLAN.md](PLAN.md); v1.0.0 completes them:
 
 | | Milestone | What it brings |
 |---|---|---|
@@ -919,7 +1017,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M5 Branches | The Branches view: one row per branch with ahead/behind counts, merged and maybe merged (rebased, cherry-picked, squash-merged), upstream state and active/aging/stale (thresholds in Settings), filters and sorting, another base branch, copyable delete commands for one branch or several, links to the hosting service |
 | ✅ | M6 File history & blame | The Files view: a file tree with a filter and a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History; blame tinted by age, a commit's change from its lines, blame before a change, `.git-blame-ignore-revs`, whitespace and moved lines; line history, find in file, links to the hosting service with line anchors |
 | ✅ | M7 Stats | The Stats view: contributors over time (everyone and each person, commits or lines), an activity calendar and punch card, file hotspots with their owners (a list or a folder tree), branch and merge habits (merges, squash merges, direct commits; how long branches lived), links into History, excluded paths in Settings |
-| | M8 Polish | Dark mode with WCAG AA contrast in both themes, and pages that say what's wrong (an empty repository, a shallow clone, git that can't run, a moved repository, gittree stopped): done. Next: a performance check against the budget |
+| ✅ | M8 Polish | Dark mode with WCAG AA contrast in both themes; pages that say what's wrong (an empty repository, a shallow clone, git that can't run, a moved repository, gittree stopped); a repeatable check against the performance budget (`pnpm bench`) |
 
 Not planned for v1: write actions other than fetch (checkout, branch, merge, …), comparing two arbitrary
 commits, live refresh when files change, hosting-service APIs, and repositories far beyond 10,000 commits.
@@ -935,7 +1033,8 @@ Issues and pull requests are welcome.
 - **Pull requests:** use pnpm (not npm or yarn), keep each pull request focused, and make sure `pnpm typecheck`,
   `pnpm test` and `pnpm test:e2e` pass. Any new git command has to go through the runner's allowlist in
   [`src/server/git/policy.ts`](src/server/git/policy.ts), and one that reads file contents should be tried on the
-  `partial` fixtures: it must not make git download anything.
+  `partial` fixtures: it must not make git download anything. For a change that could slow a view down, compare
+  `pnpm bench` before and after.
 
 ## License
 
