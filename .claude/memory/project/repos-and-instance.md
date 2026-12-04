@@ -36,4 +36,4 @@ wrote under the fixtures root.
 - Previews write recents.json and scan roots into `test/fixtures/.repos/.home/.config/gittree`; `pnpm fixtures`
   resets it.
 
-Related: [[toolchain-gotchas]], [[fetch-git]], [[milestone-picks]]
+Related: [[toolchain-gotchas]], [[e2e-gotchas]], [[fetch-git]], [[milestone-picks]]

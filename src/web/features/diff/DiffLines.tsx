@@ -144,10 +144,10 @@ interface RowViewProps {
 const RowView = memo(function RowView({ row, marked, tokens, styles, onReveal, onRevealAll }: RowViewProps) {
   switch (row.kind) {
     case 'hunk':
-      return <div className="bg-sky-50 px-2 text-zinc-500 dark:bg-sky-950/40 dark:text-zinc-400">{row.header}</div>;
+      return <div className="bg-sky-50 px-2 text-muted dark:bg-sky-950/40">{row.header}</div>;
     case 'fold':
       return (
-        <div className="flex items-center gap-1 bg-zinc-50 px-2 font-sans text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400" data-fold>
+        <div className="flex items-center gap-1 bg-zinc-50 px-2 font-sans text-muted dark:bg-zinc-900" data-fold>
           {/* Stepwise only when a step doesn't already show everything. */}
           {row.down && row.hidden > EXPAND_STEP && (
             <FoldButton label={`Show ${EXPAND_STEP} more lines below the change above`} onClick={() => onReveal(row.fold, 'top')}>
@@ -230,7 +230,7 @@ function LineNumber({ value, kind }: { value: number | null; kind: DiffLine['kin
   return (
     <span
       className={cx(
-        'pr-2 text-right text-zinc-400 select-none dark:text-zinc-500',
+        'pr-2 text-right text-muted select-none',
         kind === 'add' && 'bg-emerald-100/70 dark:bg-emerald-950/70',
         kind === 'del' && 'bg-rose-100/70 dark:bg-rose-950/70',
       )}
@@ -242,7 +242,7 @@ function LineNumber({ value, kind }: { value: number | null; kind: DiffLine['kin
 
 function Marker({ kind }: { kind: DiffLine['kind'] }) {
   return (
-    <span className="text-center text-zinc-400 select-none dark:text-zinc-500" aria-hidden="true">
+    <span className="text-center text-muted select-none" aria-hidden="true">
       {kind === 'add' ? '+' : kind === 'del' ? '−' : ''}
     </span>
   );
@@ -291,7 +291,7 @@ function CombinedLines({ diff, scrollRef }: { diff: FileDiff; scrollRef: RefObje
     >
       {rows.map((row) =>
         row.kind === 'hunk' ? (
-          <div key={row.key} className="bg-sky-50 px-2 text-zinc-500 dark:bg-sky-950/40 dark:text-zinc-400">
+          <div key={row.key} className="bg-sky-50 px-2 text-muted dark:bg-sky-950/40">
             {row.header}
           </div>
         ) : (
@@ -305,7 +305,7 @@ function CombinedLines({ diff, scrollRef }: { diff: FileDiff; scrollRef: RefObje
             )}
           >
             <LineNumber value={row.newNo} kind="context" />
-            <span className="whitespace-pre text-zinc-500 select-none" title="One column per parent: + added, − removed">
+            <span className="whitespace-pre text-muted select-none" title="One column per parent: + added, − removed">
               {row.markers}
             </span>
             <span className="min-w-0 pr-3 break-all whitespace-pre-wrap">{row.text}</span>

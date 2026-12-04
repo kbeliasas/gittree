@@ -30,6 +30,7 @@ const NAMES: FixtureName[] = [
   'worktreeLinked',
   'submodule',
   'conflicts',
+  'sha256',
 ];
 
 async function load(name: FixtureName, order: GraphOrder, limit = GRAPH_PAGE_SIZE): Promise<GraphModel> {

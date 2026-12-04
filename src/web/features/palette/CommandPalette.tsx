@@ -351,7 +351,7 @@ function PaletteDialog({ mode }: { mode: PaletteMode }) {
         <div id={`${id}-list`} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-auto p-1">
           {sections.map((section) => (
             <div key={section.group} role="group" aria-labelledby={`${id}-${section.group}`} data-palette-group={section.group}>
-              <div id={`${id}-${section.group}`} role="presentation" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+              <div id={`${id}-${section.group}`} role="presentation" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
                 {section.title}
               </div>
               {section.items.map((item) => {
@@ -372,9 +372,9 @@ function PaletteDialog({ mode }: { mode: PaletteMode }) {
                     <span className="max-w-[60%] shrink-0 truncate">
                       <Highlighted text={candidate.title} positions={item.highlight} />
                     </span>
-                    {candidate.detail && <span className="min-w-0 truncate text-xs text-zinc-500 dark:text-zinc-400">{candidate.detail}</span>}
+                    {candidate.detail && <span className="min-w-0 truncate text-xs text-muted">{candidate.detail}</span>}
                     {candidate.hint && (
-                      <span className="ml-auto shrink-0 pl-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <span className="ml-auto shrink-0 pl-2 text-[11px] text-muted">
                         {candidate.hint.length === 1 ? <kbd className="rounded border border-zinc-300 px-1 font-sans dark:border-zinc-600">{candidate.hint}</kbd> : candidate.hint}
                       </span>
                     )}
@@ -384,13 +384,13 @@ function PaletteDialog({ mode }: { mode: PaletteMode }) {
             </div>
           ))}
           {flat.length === 0 && !loading && (
-            <p className="px-3 py-3 text-zinc-500 dark:text-zinc-400">{query.trim() === '' ? 'Nothing to show yet.' : 'Nothing matches.'}</p>
+            <p className="px-3 py-3 text-muted">{query.trim() === '' ? 'Nothing to show yet.' : 'Nothing matches.'}</p>
           )}
           {loading && (
-            <p className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">{finder ? 'Loading files…' : 'Loading branches, commits and files…'}</p>
+            <p className="px-3 py-2 text-xs text-muted">{finder ? 'Loading files…' : 'Loading branches, commits and files…'}</p>
           )}
         </div>
-        <div className="flex flex-wrap gap-x-3 border-t border-zinc-200 px-4 py-1.5 text-[11px] text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+        <div className="flex flex-wrap gap-x-3 border-t border-zinc-200 px-4 py-1.5 text-[11px] text-muted dark:border-zinc-700">
           <span>↑↓ choose</span>
           {finder ? (
             <>

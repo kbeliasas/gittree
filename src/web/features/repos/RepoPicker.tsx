@@ -179,7 +179,7 @@ export function RepoPicker({ variant, currentId, folder, autoFocus, onOpened }: 
         onChange={(event) => typeInto(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      {busy && <p className="text-xs text-zinc-500 dark:text-zinc-400">Opening…</p>}
+      {busy && <p className="text-xs text-muted">Opening…</p>}
       {outcome?.kind === 'error' && (
         <p role="alert" className="text-xs text-red-700 dark:text-red-400" data-open-error>
           {outcome.message}
@@ -211,7 +211,7 @@ export function RepoPicker({ variant, currentId, folder, autoFocus, onOpened }: 
               ) : null,
             )}
             {items.length === 0 && <Empty>{dirs.isFetching ? 'Looking…' : 'No folder matches.'}</Empty>}
-            <p className="px-2 pt-1 text-xs text-zinc-500 dark:text-zinc-400">Enter opens the path · Tab goes into the highlighted folder</p>
+            <p className="px-2 pt-1 text-xs text-muted">Enter opens the path · Tab goes into the highlighted folder</p>
           </Section>
         ) : !repos.data ? (
           <Empty>{repos.isError ? `Couldn’t list repositories: ${repos.error.message}` : 'Looking for repositories…'}</Empty>
@@ -272,14 +272,14 @@ export function RepoPicker({ variant, currentId, folder, autoFocus, onOpened }: 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="mt-1 first:mt-0">
-      <h2 className="px-2 pb-0.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">{title}</h2>
+      <h2 className="px-2 pb-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase">{title}</h2>
       <ul>{children}</ul>
     </section>
   );
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">{children}</p>;
+  return <p className="px-2 py-1 text-xs text-muted">{children}</p>;
 }
 
 interface RepoRowProps {
@@ -298,8 +298,8 @@ function RepoRow({ id, entry, home, now, active, current, onOpen, onRemove }: Re
   const body = (
     <>
       <span className="shrink-0 font-medium">{entry.name}</span>
-      <span className="min-w-0 truncate text-xs text-zinc-500 dark:text-zinc-400">{tildify(entry.path, home)}</span>
-      <span className="ml-auto shrink-0 pl-2 text-xs text-zinc-500 dark:text-zinc-400">
+      <span className="min-w-0 truncate text-xs text-muted">{tildify(entry.path, home)}</span>
+      <span className="ml-auto shrink-0 pl-2 text-xs text-muted">
         {entry.missing ? (
           <span className="text-amber-700 dark:text-amber-400">not found</span>
         ) : current ? (
@@ -333,7 +333,7 @@ function RepoRow({ id, entry, home, now, active, current, onOpen, onRemove }: Re
           type="button"
           aria-label={`Remove ${entry.name} from Recent`}
           title="Remove from Recent (the repository stays where it is)"
-          className="mr-1 shrink-0 rounded px-1 text-xs text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-zinc-900 focus:opacity-100 dark:hover:text-zinc-100"
+          className="mr-1 shrink-0 rounded px-1 text-xs text-muted opacity-0 group-hover:opacity-100 hover:text-zinc-900 focus:opacity-100 dark:hover:text-zinc-100"
           onClick={onRemove}
         >
           ✕
@@ -391,7 +391,7 @@ function ScanStatus({ data, home, settings }: { data: ReposResponse; home: strin
   const { roots } = data.scan;
   if (roots.length === 0) {
     return (
-      <p className="px-2 text-xs text-zinc-500 dark:text-zinc-400" data-scan-status>
+      <p className="px-2 text-xs text-muted" data-scan-status>
         Add scan roots in {settings} to list every repository in a folder.
       </p>
     );
@@ -405,7 +405,7 @@ function ScanStatus({ data, home, settings }: { data: ReposResponse; home: strin
     }
   };
   return (
-    <p className="flex flex-wrap items-center gap-x-2 px-2 text-xs text-zinc-500 dark:text-zinc-400" data-scan-status>
+    <p className="flex flex-wrap items-center gap-x-2 px-2 text-xs text-muted" data-scan-status>
       <span>Scan roots:</span>
       {roots.map((root) => (
         <span key={root.path} className={cx(root.problem && 'text-amber-700 dark:text-amber-400')}>

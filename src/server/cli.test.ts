@@ -1,7 +1,8 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,9 +26,9 @@ interface Run {
   exited: Promise<number | null>;
 }
 
-function gittree(args: string[], configHome: string): Run {
+function gittree(args: string[], configHome: string, env: NodeJS.ProcessEnv = {}): Run {
   const child = spawn(process.execPath, [CLI, ...args, '--no-open'], {
-    env: { ...process.env, XDG_CONFIG_HOME: configHome },
+    env: { ...process.env, XDG_CONFIG_HOME: configHome, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -132,6 +133,29 @@ describe('gittree run while another is running', () => {
   });
 });
 
+describe('stopping gittree', () => {
+  const configHome = realpathSync(mkdtempSync(join(inject('scratch'), 'cli-')));
+
+  it('exits at once on Ctrl+C, even while a browser holds a connection it sent nothing on', async () => {
+    const run = gittree(['--new', fixtures.repos.linear.dir], configHome);
+    const { port } = new URL(await linkFrom(run));
+    // Browsers open connections before they need them. Node counts one without a request as busy:
+    // server.close() alone would wait for it until headersTimeout, a minute.
+    const socket = connect(Number(port), '127.0.0.1');
+    socket.on('error', () => {});
+    await once(socket, 'connect');
+    try {
+      run.child.kill('SIGINT');
+      const code = await Promise.race([run.exited, new Promise((resolve) => setTimeout(resolve, 5_000, 'still running'))]);
+      expect(code).toBe(0);
+      expect(run.output()).toContain('Stopping gittree…');
+    } finally {
+      socket.destroy();
+      if (run.child.exitCode === null && run.child.signalCode === null) run.child.kill('SIGKILL');
+    }
+  });
+});
+
 describe('gittree and an old server.json', () => {
   const configHome = realpathSync(mkdtempSync(join(inject('scratch'), 'cli-')));
   const serverFile = join(configHome, 'gittree', SERVER_FILE);
@@ -156,5 +180,33 @@ describe('gittree and an old server.json', () => {
     expect(run.output()).toContain('gittree (version 0.0.1) is running on port 9; starting a new one.');
     expect(JSON.parse(readFileSync(serverFile, 'utf8')).pid).toBe(run.child.pid);
     await stop(run);
+  });
+});
+
+describe('gittree without a git it can run', () => {
+  const configHome = realpathSync(mkdtempSync(join(inject('scratch'), 'cli-')));
+  const bin = (name: string, git?: string) => {
+    const dir = join(configHome, name);
+    mkdirSync(dir);
+    if (git !== undefined) {
+      writeFileSync(join(dir, 'git'), `#!/bin/sh\n${git}\n`);
+      chmodSync(join(dir, 'git'), 0o755);
+    }
+    return dir;
+  };
+
+  it('says how to install git when there is none', async () => {
+    const run = gittree([fixtures.repos.linear.dir, '--new'], configHome, { PATH: bin('empty') });
+    expect(await run.exited).toBe(1);
+    expect(run.output()).toMatch(/^gittree: git isn’t installed: there’s no git command on your PATH\. Install git 2\.30 or newer/);
+  });
+
+  it('says how to get macOS’s git when the Command Line Tools are missing', async () => {
+    const shim = bin('shim', 'echo "xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun" >&2; exit 1');
+    const run = gittree([fixtures.repos.linear.dir, '--new'], configHome, { PATH: shim });
+    expect(await run.exited).toBe(1);
+    expect(run.output()).toBe(
+      'gittree: git isn’t installed: on macOS it comes with the Command Line Tools, which are missing. Install them with xcode-select --install, then start gittree again.\n',
+    );
   });
 });

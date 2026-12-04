@@ -70,7 +70,7 @@ export function FetchControl({ repo }: { repo: RepoInfo }) {
           <progress className="h-1 w-16 accent-sky-600" max={100} value={state.progress.percent ?? undefined} aria-label="Fetch progress" />
         </span>
       ) : (
-        <span className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400" data-fetch-status>
+        <span className="flex items-center gap-1 text-muted" data-fetch-status>
           <LastFetch repo={repo} />
           <Outcome state={state} open={open} panelId={panelId} onToggle={toggle} />
         </span>
@@ -174,14 +174,14 @@ function ChangeList(props: { title: string; changes: readonly RefChange[]; onSel
   if (changes.length === 0) return null;
   return (
     <section className="mt-2" aria-label={title}>
-      <h3 className="mb-0.5 text-[11px] font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">{title}</h3>
+      <h3 className="mb-0.5 text-[11px] font-medium tracking-wide text-muted uppercase">{title}</h3>
       <ul className="max-h-48 overflow-auto">
         {changes.map((change) => {
           const label = (
             <>
               <span className="min-w-0 truncate font-mono">{change.name}</span>
-              {change.kind !== 'remote' && <span className="shrink-0 text-zinc-500 dark:text-zinc-400">{change.kind === 'tag' ? 'tag' : 'local'}</span>}
-              <span className="ml-auto shrink-0 font-mono text-zinc-500 dark:text-zinc-400">
+              {change.kind !== 'remote' && <span className="shrink-0 text-muted">{change.kind === 'tag' ? 'tag' : 'local'}</span>}
+              <span className="ml-auto shrink-0 font-mono text-muted">
                 {change.from && change.to
                   ? `${shortSha(change.from)} → ${shortSha(change.to)}`
                   : change.to
@@ -202,7 +202,7 @@ function ChangeList(props: { title: string; changes: readonly RefChange[]; onSel
                   {label}
                 </button>
               ) : (
-                <div className="flex items-center gap-2 px-1 py-0.5 text-zinc-500 dark:text-zinc-400">{label}</div>
+                <div className="flex items-center gap-2 px-1 py-0.5 text-muted">{label}</div>
               )}
             </li>
           );

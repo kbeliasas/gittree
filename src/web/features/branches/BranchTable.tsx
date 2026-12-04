@@ -158,7 +158,7 @@ export function BranchTable(props: BranchTableProps) {
         onKeyDown={onKeyDown}
         data-branch-table
       >
-        <thead className="sticky top-0 z-10 bg-[var(--page-bg)] text-left text-xs text-zinc-500 dark:text-zinc-400">
+        <thead className="sticky top-0 z-10 bg-[var(--page-bg)] text-left text-xs text-muted">
           <tr>
             <th scope="col" className="w-8 border-b border-zinc-200 py-1 pl-3 dark:border-zinc-800">
               <input
@@ -237,7 +237,7 @@ interface RowProps {
 }
 
 const CELL = 'truncate border-b border-zinc-100 px-2 dark:border-zinc-900';
-const MUTED = 'text-zinc-400 dark:text-zinc-500';
+const MUTED = 'text-muted';
 const CHIP = 'shrink-0 rounded px-1.5 text-[11px] leading-[18px]';
 
 const BranchRowView = memo(function BranchRowView(props: RowProps) {
@@ -286,7 +286,7 @@ const BranchRowView = memo(function BranchRowView(props: RowProps) {
           >
             {remoteOnly ? (
               <>
-                <span className="font-normal text-zinc-500 dark:text-zinc-400">{info.remote!.remote}/</span>
+                <span className="font-normal text-muted">{info.remote!.remote}/</span>
                 {info.remote!.branch}
               </>
             ) : (

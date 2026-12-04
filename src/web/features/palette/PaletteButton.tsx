@@ -8,7 +8,7 @@ export function PaletteButton() {
       type="button"
       aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
       title="Go to a repository, branch, tag, commit or file, or run an action"
-      className="flex shrink-0 items-center gap-1.5 rounded border border-zinc-300 px-2 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+      className="flex shrink-0 items-center gap-1.5 rounded border border-zinc-300 px-2 py-0.5 text-xs text-muted hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
       onClick={() => openPalette()}
     >
       Go to…

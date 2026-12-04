@@ -140,7 +140,7 @@ function BranchesPage({ repoId, repo, branches }: { repoId: string; repo: RepoIn
   return (
     <div className="flex min-h-0 flex-1 flex-col" aria-label="Branches">
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-3 py-1 text-xs dark:border-zinc-800">
-        <span className="text-zinc-500 dark:text-zinc-400">Show</span>
+        <span className="text-muted">Show</span>
         <Segmented
           label="Branches to list"
           value={show}
@@ -188,7 +188,7 @@ function BranchesPage({ repoId, repo, branches }: { repoId: string; repo: RepoIn
             }
           }}
         />
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-zinc-500 dark:text-zinc-400" data-branch-count>
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-muted" data-branch-count>
           <label className="flex items-center gap-1" title="The branch the others are compared with: ahead/behind, merged, delete commands">
             vs
             <select
@@ -285,11 +285,11 @@ function Summary(props: { entries: readonly BranchEntry[]; model: GraphModel; co
           </div>
         ))}
       </dl>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+      <p className="text-xs text-muted">
         Select a branch for its details and the commands that delete it, or pick several (Space, or their boxes) to delete them together.
         gittree only copies the commands: it never deletes branches. Click a name to focus the branch in History.
       </p>
-      {model.payload.head.branch === null && <p className="text-xs text-zinc-500 dark:text-zinc-400">HEAD is detached.</p>}
+      {model.payload.head.branch === null && <p className="text-xs text-muted">HEAD is detached.</p>}
     </div>
   );
 }

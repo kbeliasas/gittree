@@ -12,7 +12,13 @@ import { languageFor } from './language.ts';
  * on demand). The JavaScript regex engine needs no WebAssembly, so the page's
  * Content-Security-Policy stays as strict as it is.
  */
-const THEMES = { light: 'github-light', dark: 'github-dark' } as const;
+/**
+ * GitHub's high-contrast themes: their colours keep 4.5:1 on the diff's added, removed and picked
+ * lines, which the other GitHub themes' don't (test/e2e/contrast.spec.ts). On a word highlight, the
+ * light theme's comment grey falls under it: GitHub's muted grey, a little darker, takes its place.
+ */
+const THEMES = { light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' } as const;
+const COLOR_REPLACEMENTS = { [THEMES.light]: { '#66707b': '#57606a' } };
 /** Longer lines stay plain: tokenizing minified code is slow and useless. */
 const MAX_LINE_LENGTH = 2_000;
 
@@ -60,7 +66,7 @@ const api = {
 
     const lines = texts.map((text) =>
       core
-        .codeToTokensWithThemes(text, { lang, themes: THEMES, tokenizeMaxLineLength: MAX_LINE_LENGTH, tokenizeTimeLimit: 300 })
+        .codeToTokensWithThemes(text, { lang, themes: THEMES, colorReplacements: COLOR_REPLACEMENTS, tokenizeMaxLineLength: MAX_LINE_LENGTH, tokenizeTimeLimit: 300 })
         .map((tokens) => {
           const flat: number[] = [];
           for (const token of tokens) {

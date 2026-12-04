@@ -1,7 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router';
 
-import { Centered, ErrorScreen } from './components/Screens.tsx';
+import { ConnectionBar, useServerCheck } from './components/ConnectionBar.tsx';
+import { ErrorScreen, NotFound } from './components/Screens.tsx';
 import { BranchesView } from './features/branches/BranchesView.tsx';
 import { validateBranchesSearch } from './features/branches/search.ts';
 import { FilesView } from './features/files/FilesView.tsx';
@@ -18,16 +19,22 @@ import { parseSearch, stringifySearch, validateHistorySearch } from './lib/searc
 
 export type { HistorySearch } from './lib/search.ts';
 
-const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  // The Cmd+K palette works on every page.
-  component: () => (
+/** Every page: the Cmd+K palette, and the bar that says when gittree stopped answering. */
+function Root() {
+  useServerCheck();
+  return (
     <>
       <Outlet />
       <CommandPalette />
+      <ConnectionBar />
     </>
-  ),
+  );
+}
+
+const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  component: Root,
   errorComponent: ({ error }) => <ErrorScreen error={error} />,
-  notFoundComponent: () => <Centered title="Page not found" />,
+  notFoundComponent: NotFound,
 });
 
 /** The home page: recent and scanned repositories, and a path field. */

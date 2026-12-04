@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -125,6 +125,47 @@ describe('repositories', () => {
     expect(json<ReposResponse>(await call(app, goneCookie, 'GET', '/api/repos')).recent).toEqual([
       expect.objectContaining({ path: dir, missing: true }),
     ]);
+    await app.app.close();
+  });
+
+  it('answers 410 repo_missing for a repository whose folder went away, and works again once it is back', async () => {
+    const dir = join(realpathSync(mkdtempSync(join(inject('scratch'), 'moved-'))), 'linear');
+    cpSync(repos.linear.dir, dir, { recursive: true });
+    const app = await makeTestApp([dir], { configDir: tempConfigDir() });
+    const movedCookie = await signIn(app);
+    const id = repoIdFor(dir);
+    const ask = (path: string) => call(app, movedCookie, 'GET', `/api/repos/${id}${path}`);
+    expect((await ask('')).statusCode).toBe(200);
+
+    renameSync(dir, `${dir}-moved`);
+    for (const path of ['', '/graph', '/snapshot', `/commits/${repos.linear.shas.head}`]) {
+      const response = await ask(path);
+      expect(response.statusCode, path).toBe(410);
+      expect(json(response), path).toEqual({ error: 'repo_missing', message: `The repository isn’t at ${dir} any more: it was moved or deleted.`, path: dir });
+    }
+    renameSync(`${dir}-moved`, dir);
+    expect((await ask('/graph')).statusCode).toBe(200);
+
+    // Only its git directory gone.
+    renameSync(join(dir, '.git'), join(dir, '.git-gone'));
+    expect((await ask('')).statusCode).toBe(410);
+    await app.app.close();
+  });
+
+  it('answers 410 repo_missing, not 404, for a recent repository whose folder is gone', async () => {
+    const dir = realpathSync(mkdtempSync(join(inject('scratch'), 'gone-recent-')));
+    const config = tempConfigDir();
+    fixtureGit(fixtures, dir, ['init', '-q']);
+    // Recorded by another gittree; this one has never opened it.
+    const before = await makeTestApp([], { configDir: config });
+    await call(before, await signIn(before), 'POST', '/api/repos', { path: dir });
+    await before.app.close();
+    rmSync(dir, { recursive: true, force: true });
+
+    const app = await makeTestApp([], { configDir: config });
+    const response = await call(app, await signIn(app), 'GET', `/api/repos/${repoIdFor(dir)}`);
+    expect(response.statusCode).toBe(410);
+    expect(json(response)).toMatchObject({ error: 'repo_missing', path: dir });
     await app.app.close();
   });
 

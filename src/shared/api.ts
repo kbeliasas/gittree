@@ -10,6 +10,8 @@ export const ApiErrorBody = z.object({
   message: z.string(),
   /** Per-field messages for a form, by field ("jira.baseUrl", "scanRoots.1"). */
   fields: z.record(z.string(), z.string()).optional(),
+  /** `repo_missing`: where the repository was. */
+  path: z.string().optional(),
 });
 export type ApiErrorBody = z.infer<typeof ApiErrorBody>;
 

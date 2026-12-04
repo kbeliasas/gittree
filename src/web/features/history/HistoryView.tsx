@@ -624,7 +624,7 @@ function Toolbar(props: ToolbarProps) {
   const { total } = model.payload.page;
   return (
     <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-3 py-1 text-xs dark:border-zinc-800">
-      <span className="text-zinc-500 dark:text-zinc-400">Order</span>
+      <span className="text-muted">Order</span>
       <Segmented
         label="Graph order"
         value={order}
@@ -643,7 +643,7 @@ function Toolbar(props: ToolbarProps) {
       {picker}
       {matches && (
         <>
-          <span className="text-zinc-500 dark:text-zinc-400">Matches</span>
+          <span className="text-muted">Matches</span>
           <Segmented
             label="Search misses"
             value={matches}
@@ -695,7 +695,7 @@ function Toolbar(props: ToolbarProps) {
         </div>
       )}
 
-      <span className="ml-auto shrink-0 text-zinc-500 dark:text-zinc-400" data-commit-count>
+      <span className="ml-auto shrink-0 text-muted" data-commit-count>
         {switching ? (
           'Loading…'
         ) : model.truncated ? (

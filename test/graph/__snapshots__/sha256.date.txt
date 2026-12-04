@@ -1,0 +1,21 @@
+  ●  Skip the cache tuning in blame  (chore/blame-ignore-revs)
+●─╯  Polish API errors  (main)
+│ ●  WIP: export  (feature/wip)
+●─╯  Remove search
+●    Release 1.0  (v1.0.0)
+●    Tune cache
+○─╮  Merged in feature/cart (pull request #4)
+│ ●  Cart page  (feature/cart)
+│ ●  Cart model
+●─╯  Add search (#12)
+●    Move helpers to lib
+●    Add helpers
+○─╮  Merge branch 'feature/login'
+● │  Fix README typo
+│ ●  Login API  (feature/login)
+│ ●  Login form
+●─╯  Add logo
+●    Build the app
+●    Update dependencies
+●    Add API client
+●    Initial commit

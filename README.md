@@ -8,7 +8,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 > **Status:** early development (v0.1.0). The History, Branches, Files and Stats views (commit graph, search,
 > graph views, commit details and diffs; stale, merged and gone branches; a file's or folder's history, blame and
 > line history; contributors, activity, file hotspots and merge habits) work, and so do Fetch, Settings, switching
-> between repositories and the Cmd+K palette. A polish pass comes next; see the [roadmap](#roadmap).
+> between repositories and the Cmd+K palette. The polish pass is under way: dark mode and the empty and error
+> states are done, a performance check comes next; see the [roadmap](#roadmap).
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -256,7 +257,10 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - The URL holds the view: selected commit, graph order, focused branch, search, comparison and open diff. A reload keeps
   your place, and the browser's Back and Forward buttons retrace your exploration
   (see [URL parameters](#url-parameters)).
-- Follows your system's light or dark theme.
+- Follows your system's light or dark theme, with text that keeps WCAG AA contrast in both.
+- Says what's wrong, and what to do, when something stands in the way: an empty repository or a shallow clone, git
+  that can't run, a repository that was moved or deleted, or gittree stopped while its tabs are open (see
+  [Troubleshooting](#troubleshooting)).
 
 ## Requirements
 
@@ -723,6 +727,10 @@ link (or `http://127.0.0.1:<port>/`) still works, or run `gittree` again for a f
 **"This tab isn’t signed in to gittree".** gittree was restarted (each run has its own sign-in), or this is a
 different browser. Run `gittree` again: it prints a fresh link to the running gittree.
 
+**"gittree isn’t answering" at the bottom of the page.** gittree was stopped (Ctrl+C) or restarted while the tab
+was open. Run `gittree` again and open the link it prints. If gittree came back on its own, **Try again** picks up
+where you were; a bar that says the tab isn't signed in any more needs the new link.
+
 **`gittree (another build) is running on port …; starting a new one`.** You rebuilt gittree while an older one
 was running: the new one doesn't hand repositories to the old one. Stop the old one (Ctrl+C in its terminal) once
 you're done with its tabs.
@@ -737,6 +745,19 @@ ran `pnpm start -- …`: pnpm passes the `--` on to gittree, which treats everyt
 
 **`git … is too old; gittree needs 2.30.0 or newer`.** Update git.
 
+**`git isn’t installed: there’s no git command on your PATH`.** Install git 2.30 or newer (on macOS:
+`xcode-select --install`, or Homebrew's `git`), then start gittree again.
+
+**`git isn’t installed: on macOS it comes with the Command Line Tools, which are missing`.** macOS's
+`/usr/bin/git` only works once the Command Line Tools are installed, and a macOS update can remove them. Run
+`xcode-select --install`, then start gittree again.
+
+**`git can’t run until the Xcode license is accepted`.** Run `sudo xcodebuild -license`, accept it, then start
+gittree again.
+
+**"gittree can’t run git".** git stopped working while gittree ran (it was uninstalled, or a macOS update removed
+the Command Line Tools). The page says why; fix that as above, then click **Try again**.
+
 **"… isn’t a git repository: showing your repositories".** gittree was started in (or pointed at) a folder
 outside any repository, so it shows the home page. Pick a repository there, type the path of one, or, if the
 folder holds repositories, add it as a scan root.
@@ -744,6 +765,10 @@ folder holds repositories, add it as a scan root.
 **A repository is missing from the repository menu.** It isn't recent and isn't in a scan root, or it's deeper
 than 4 folders below one, or inside a skipped folder (hidden, `node_modules`, `build`, …). Type its path, or add
 its parent folder in Settings. After cloning a new repository into a scan root, click **Rescan**.
+
+**"This repository isn’t there any more".** Its folder was moved, renamed or deleted, or it's on a disk that
+isn't connected. Open it from its new place (**Pick a repository**, or `gittree <new path>`), or connect the disk
+and click **Try again**. **Remove from Recent** takes it off the list of recent repositories.
 
 **macOS asks whether your terminal may access Documents, Desktop or Downloads.** gittree read a folder there: a
 scan root, or a path you typed. Allow it to see the repositories there. gittree never searches your home folder or
@@ -811,6 +836,19 @@ when the server restarts. The dev server never takes repositories from a later `
 
 Before the first `pnpm test:e2e`, install Playwright's browser with `pnpm exec playwright install chromium`.
 
+`pnpm test:e2e` builds into `dist/`, which replaces the files under a gittree that's still running from it (your
+own, if `gittree` links to this checkout). To leave `dist/` alone, build somewhere else and point the specs there:
+
+```bash
+pnpm exec vite build --outDir /tmp/gittree-e2e/dist/web --emptyOutDir
+pnpm exec tsdown --out-dir /tmp/gittree-e2e/dist/server
+GITTREE_E2E_CLI=/tmp/gittree-e2e/dist/server/cli.js pnpm exec playwright test
+```
+
+`test/e2e/contrast.spec.ts` checks every view's colour contrast in the light and the dark theme (axe's WCAG AA
+rule). For secondary text use `text-muted`, which keeps 4.5:1 on the tints the views put text on, rather than a
+grey of your own.
+
 ### Fixture repositories
 
 The fixtures are generated repositories with fixed authors and dates (and therefore fixed hashes), used by the
@@ -834,6 +872,7 @@ tests and handy for trying things out. `pnpm fixtures` builds them into `test/fi
 | `partial-bare.git` | A bare blobless clone of `people`: no file contents at all, not even `.mailmap` |
 | `blame` | A file changed by four people over 200 days: a rename, a merge, a function moved in from another file, one moved within it, and a reindent listed in `.git-blame-ignore-revs` |
 | `stats` | Five months of commits by four people (one under a second name, joined by `.mailmap`), with lockfile and `dist/` changes, a binary file, a rename, merges, a squash commit and an unmerged branch |
+| `sha256` | The `stats` history again in a SHA-256 repository (64-character hashes), plus a branch whose `.git-blame-ignore-revs` lists one |
 
 The fixtures folder also holds a gittree config of its own (Jira base URL `https://jira.example.com`, keys `SHOP`
 and `OPS`). To use it instead of yours:
@@ -880,7 +919,7 @@ gittree follows the milestones in [PLAN.md](PLAN.md):
 | ✅ | M5 Branches | The Branches view: one row per branch with ahead/behind counts, merged and maybe merged (rebased, cherry-picked, squash-merged), upstream state and active/aging/stale (thresholds in Settings), filters and sorting, another base branch, copyable delete commands for one branch or several, links to the hosting service |
 | ✅ | M6 File history & blame | The Files view: a file tree with a filter and a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History; blame tinted by age, a commit's change from its lines, blame before a change, `.git-blame-ignore-revs`, whitespace and moved lines; line history, find in file, links to the hosting service with line anchors |
 | ✅ | M7 Stats | The Stats view: contributors over time (everyone and each person, commits or lines), an activity calendar and punch card, file hotspots with their owners (a list or a folder tree), branch and merge habits (merges, squash merges, direct commits; how long branches lived), links into History, excluded paths in Settings |
-| | M8 Polish | Dark-mode pass, empty and error states, performance budget |
+| | M8 Polish | Dark mode with WCAG AA contrast in both themes, and pages that say what's wrong (an empty repository, a shallow clone, git that can't run, a moved repository, gittree stopped): done. Next: a performance check against the budget |
 
 Not planned for v1: write actions other than fetch (checkout, branch, merge, …), comparing two arbitrary
 commits, live refresh when files change, hosting-service APIs, and repositories far beyond 10,000 commits.

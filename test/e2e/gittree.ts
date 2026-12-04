@@ -20,6 +20,10 @@ export interface StartOptions {
   configHome?: string;
   /** The folder gittree is started in (what it opens when no path is given). */
   cwd?: string;
+  /** More options for the CLI, such as `--port`. */
+  args?: string[];
+  /** More environment, such as a PATH with another git. */
+  env?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -28,8 +32,9 @@ export interface StartOptions {
  * spec gets a server of its own instead of handing its path to another spec's.
  */
 export async function startGittree(repoDir: string | null, options: StartOptions = {}): Promise<Gittree> {
-  const cli = join(process.cwd(), 'dist', 'server', 'cli.js');
-  const args = [cli, ...(repoDir === null ? [] : [repoDir]), '--new', '--no-open', '--verbose'];
+  // GITTREE_E2E_CLI: a build elsewhere, so a run doesn't replace dist/ under a gittree that's still running.
+  const cli = process.env.GITTREE_E2E_CLI ?? join(process.cwd(), 'dist', 'server', 'cli.js');
+  const args = [cli, ...(repoDir === null ? [] : [repoDir]), '--new', '--no-open', '--verbose', ...(options.args ?? [])];
   const child = spawn(process.execPath, args, {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd: options.cwd,
@@ -38,6 +43,7 @@ export async function startGittree(repoDir: string | null, options: StartOptions
       XDG_CONFIG_HOME: options.configHome ?? join(fixtures.root, FIXTURE_CONFIG_HOME),
       // Stats' counts go to the run's fixture folder, never to the user's ~/.cache.
       XDG_CACHE_HOME: join(fixtures.root, '.home', '.cache'),
+      ...options.env,
     },
   });
   let output = '';

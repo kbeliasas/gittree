@@ -42,7 +42,7 @@ export function AppHeader({ version }: { version: string | null }) {
         >
           Settings
         </Link>
-        {version && <span className="text-xs text-zinc-500 dark:text-zinc-400">{version}</span>}
+        {version && <span className="text-xs text-muted">{version}</span>}
       </div>
     </header>
   );

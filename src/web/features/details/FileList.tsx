@@ -26,7 +26,7 @@ export function StatusLetter({ status }: { status: FileStatus }) {
 
 /** "+40 −2", "binary", or nothing for conflict-resolution lists (which have no counts). */
 export function LineCounts({ file, className }: { file: ChangedFile; className?: string }) {
-  if (file.binary) return <span className={cx('text-xs text-zinc-500 dark:text-zinc-400', className)}>binary</span>;
+  if (file.binary) return <span className={cx('text-xs text-muted', className)}>binary</span>;
   if (file.additions === null || file.deletions === null) return null;
   return (
     <span className={cx('shrink-0 font-mono text-xs tabular-nums', className)}>
@@ -80,7 +80,7 @@ export function FileList({ files, selected, onOpen, onHistory }: FileListProps) 
       {groups.map((group, g) => (
         <div key={`${g}:${group.folder}`} className="mt-1 first:mt-0">
           {group.folder !== '' && (
-            <div className="truncate px-1 pt-1 font-mono text-[11px] text-zinc-500 dark:text-zinc-400" title={group.folder}>
+            <div className="truncate px-1 pt-1 font-mono text-[11px] text-muted" title={group.folder}>
               {visiblePath(group.folder)}/
             </div>
           )}
@@ -105,7 +105,7 @@ export function FileList({ files, selected, onOpen, onHistory }: FileListProps) 
                     <span className="min-w-0 flex-1 truncate">
                       {visiblePath(basename(file.path))}
                       {moved && (
-                        <span className="ml-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        <span className="ml-1.5 text-xs text-muted">
                           ← {visiblePath(dirname(file.oldPath!) === dirname(file.path) ? basename(file.oldPath!) : file.oldPath!)}
                         </span>
                       )}
@@ -116,7 +116,7 @@ export function FileList({ files, selected, onOpen, onHistory }: FileListProps) 
                     <button
                       type="button"
                       data-history-for={file.path}
-                      className="ml-0.5 shrink-0 rounded px-1 py-0.5 text-[11px] text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-zinc-100 hover:text-zinc-900 focus:opacity-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      className="ml-0.5 shrink-0 rounded px-1 py-0.5 text-[11px] text-muted opacity-0 group-hover:opacity-100 hover:bg-zinc-100 hover:text-zinc-900 focus:opacity-100 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                       title={`${file.path}: its commits, renames followed (Files view)`}
                       aria-label={`History of ${file.path}`}
                       onClick={() => onHistory(file.path)}

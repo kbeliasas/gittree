@@ -151,7 +151,7 @@ export function RefBadges({ badges, focused, onFocus, onMenu }: RefBadgesProps) 
         );
       })}
       {hidden.length > 0 && (
-        <span className="rounded px-1 text-xs text-zinc-500 dark:text-zinc-400" title={hidden.map((b) => b.title).join('\n')}>
+        <span className="rounded px-1 text-xs text-muted" title={hidden.map((b) => b.title).join('\n')}>
           +{hidden.length}
         </span>
       )}

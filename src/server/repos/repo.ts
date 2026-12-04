@@ -29,6 +29,17 @@ export class RepoError extends Error {
   }
 }
 
+/** A repository gittree knew (opened, recent or found by the scan) whose folder is gone: moved or deleted. */
+export class RepoMissingError extends Error {
+  override readonly name = 'RepoMissingError';
+  readonly path: string;
+
+  constructor(path: string) {
+    super(`The repository isn’t at ${path} any more: it was moved or deleted.`);
+    this.path = path;
+  }
+}
+
 export function repoIdFor(path: string): string {
   return createHash('sha256').update(path).digest('hex').slice(0, 12);
 }

@@ -125,7 +125,7 @@ export function DetailsPanel(props: DetailsPanelProps) {
             {refsHere.map((ref) => (
               <span key={`${ref.kind}:${ref.name}`} className="mr-2 text-xs font-medium">
                 {ref.name}
-                {ref.kind === 'tag' && <span className="text-zinc-500"> (tag)</span>}
+                {ref.kind === 'tag' && <span className="text-muted"> (tag)</span>}
               </span>
             ))}
           </Field>
@@ -143,7 +143,7 @@ export function DetailsPanel(props: DetailsPanelProps) {
             <span className="inline-flex items-center gap-1.5 text-xs">
               <span className="size-2.5 rounded-full" style={{ background: `var(--lane-${line.color})` }} />
               {line.name}
-              {line.kind === 'merged' && <span className="text-zinc-500">(merged, branch deleted)</span>}
+              {line.kind === 'merged' && <span className="text-muted">(merged, branch deleted)</span>}
             </span>
           </Field>
         )}
@@ -151,7 +151,7 @@ export function DetailsPanel(props: DetailsPanelProps) {
 
       <section aria-label="Changed files" className="mt-5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+          <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">
             Changed files{data?.compare ? ` (${numberFormat.format(data.compare.files.length)})` : ''}
           </h3>
           {data?.compare && <Totals files={data.compare.files} />}
@@ -164,7 +164,7 @@ export function DetailsPanel(props: DetailsPanelProps) {
         <ChangedFiles details={details} data={data} compare={compare} onOpenFile={onOpenFile} onFileHistory={onFileHistory} />
       </section>
 
-      <div className="mt-6 space-y-2 border-t border-zinc-200 pt-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+      <div className="mt-6 space-y-2 border-t border-zinc-200 pt-3 text-xs text-muted dark:border-zinc-800">
         <p>
           <Kbd>↑</Kbd> <Kbd>↓</Kbd> or <Kbd>j</Kbd> <Kbd>k</Kbd> move · <Kbd>[</Kbd> <Kbd>]</Kbd> parent / child · <Kbd>Enter</Kbd> first
           file’s diff · hold <Kbd>Alt</Kbd> while hovering for ancestors · click a branch badge to focus it, <Kbd>Esc</Kbd> to clear
@@ -285,16 +285,16 @@ function People({ author, committer, exactAuthor }: { author: Signature; committ
   return (
     <div className="mt-3 space-y-1 text-sm">
       <p>
-        {author.name} <span className="text-zinc-500 dark:text-zinc-400">&lt;{author.email}&gt;</span>
+        {author.name} <span className="text-muted">&lt;{author.email}&gt;</span>
       </p>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+      <p className="text-xs text-muted">
         authored {longAge(author.time)} ·{' '}
         <time dateTime={new Date(author.time * 1000).toISOString()} title={exactAuthor ? `${zonedTime(author.time, author.tz)} in the author’s time zone` : undefined}>
           {dateTime(author.time)}
         </time>
       </p>
       {differs && (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400" data-committer>
+        <p className="text-xs text-muted" data-committer>
           committed
           {(committer.name !== author.name || committer.email !== author.email) && (
             <>
@@ -331,7 +331,7 @@ function ChangedFiles(props: {
   return (
     <>
       {data.compare.contentsMissing && (
-        <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400" data-contents-missing>
+        <p className="mb-2 text-xs text-muted" data-contents-missing>
           No line counts or renames: this partial clone doesn’t store these files’ contents locally, and gittree doesn’t
           download them.
         </p>
@@ -410,14 +410,14 @@ function JiraKey({ jiraKey, jiraBase, configPath }: { jiraKey: string; jiraBase:
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
+      <dt className="text-xs text-muted">{label}</dt>
       <dd className="flex min-w-0 flex-wrap items-baseline gap-x-1 gap-y-0.5">{children}</dd>
     </>
   );
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <span className="text-xs text-zinc-500 dark:text-zinc-400">{children}</span>;
+  return <span className="text-xs text-muted">{children}</span>;
 }
 
 function Kbd({ children }: { children: ReactNode }) {

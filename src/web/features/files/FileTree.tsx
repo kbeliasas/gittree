@@ -25,7 +25,7 @@ import { buildTree, filterTree, foldersAbove, parentRow, rowsOf, type TreeNode, 
 const ROW_HEIGHT = 24;
 const INDENT = 12;
 const ICON_BUTTON =
-  'shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100';
+  'shrink-0 rounded p-1 text-muted hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100';
 
 const SHOWN_KEY = 'gittree.fileTree';
 
@@ -283,7 +283,7 @@ export function FileTree({ repoId, at, path, onOpen, onHide }: FileTreeProps) {
           onKeyDown={onFilterKeyDown}
         />
         <span
-          className="shrink-0 text-[11px] text-zinc-500 tabular-nums empty:hidden dark:text-zinc-400"
+          className="shrink-0 text-[11px] text-muted tabular-nums empty:hidden"
           aria-live="polite"
           title={filter ? `${plural(filter.matches.size, 'name')} with “${query}”` : undefined}
           data-tree-matches
@@ -300,7 +300,7 @@ export function FileTree({ repoId, at, path, onOpen, onHide }: FileTreeProps) {
         </button>
       </div>
       {body}
-      <p className="shrink-0 border-t border-zinc-200 px-3 py-1.5 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+      <p className="shrink-0 border-t border-zinc-200 px-3 py-1.5 text-[11px] text-muted dark:border-zinc-800">
         <kbd>←</kbd> <kbd>→</kbd> close / open · <kbd>Enter</kbd> history
       </p>
     </nav>
@@ -308,7 +308,7 @@ export function FileTree({ repoId, at, path, onOpen, onHide }: FileTreeProps) {
 }
 
 function TreeMessage({ children }: { children: ReactNode }) {
-  return <p className="min-h-0 flex-1 px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">{children}</p>;
+  return <p className="min-h-0 flex-1 px-3 py-2 text-xs text-muted">{children}</p>;
 }
 
 interface TreeItemProps {
@@ -344,7 +344,7 @@ const TreeItem = memo(function TreeItem({ index, row, top, selected, active, onC
       style={style}
       onClick={() => onClick(row)}
     >
-      <span className="flex w-3 shrink-0 justify-center text-zinc-500 dark:text-zinc-400">{node.folder && <Chevron open={open} />}</span>
+      <span className="flex w-3 shrink-0 justify-center text-muted">{node.folder && <Chevron open={open} />}</span>
       <span className="min-w-0 flex-1 truncate">
         <Name name={node.name} match={match} />
       </span>
@@ -354,7 +354,7 @@ const TreeItem = memo(function TreeItem({ index, row, top, selected, active, onC
           tabIndex={-1}
           data-history-for={node.path}
           className={cx(
-            'shrink-0 rounded px-1 text-[11px] text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100',
+            'shrink-0 rounded px-1 text-[11px] text-muted opacity-0 group-hover:opacity-100 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100',
             active && 'group-focus-visible/tree:opacity-100',
           )}
           aria-label={`History of ${visiblePath(node.path)}/`}

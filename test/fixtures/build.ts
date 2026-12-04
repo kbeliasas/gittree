@@ -49,6 +49,7 @@ export const FIXTURE_NAMES = [
   'partialBare', // bare blobless clone of `people`: no file contents at all, not even HEAD's .mailmap
   'blame', // a file over 200 days: rename, merge, a function moved in from another file, a reindent in .git-blame-ignore-revs
   'stats', // five months by four people (one via .mailmap): lockfile and dist/ changes, a binary file, a rename, merges, a squash commit, an unmerged branch
+  'sha256', // `stats` again in a SHA-256 repository (64-character hashes), plus a branch whose .git-blame-ignore-revs lists one
 ] as const;
 export type FixtureName = (typeof FIXTURE_NAMES)[number];
 
@@ -176,6 +177,7 @@ export function buildFixtures(rootDir: string): Fixtures {
       partialBare: buildPartialClone(ctx, people, 'partial-bare.git', { bare: true }),
       blame: buildBlame(ctx).result(),
       stats: buildStats(ctx).result(),
+      sha256: buildSha256(ctx).result(),
     },
   };
 }
@@ -654,8 +656,8 @@ function buildBlame(ctx: Context): RepoBuilder {
  * two merges (one Bitbucket-style), a squash commit (`(#12)`), a v1.0.0 tag and an unmerged branch
  * with one more commit. Most commits are at 09:00 UTC; bob's "Tune cache" is 22:00 on his clock.
  */
-function buildStats(ctx: Context): RepoBuilder {
-  const r = init(ctx, 'stats');
+function buildStats(ctx: Context, name = 'stats', options: { objectFormat?: 'sha256' } = {}): RepoBuilder {
+  const r = init(ctx, name, options);
   r.commit('Initial commit', {
     by: 'bob',
     at: T0,
@@ -715,6 +717,24 @@ function buildStats(ctx: Context): RepoBuilder {
   r.commit('WIP: export', { by: 'zoe', at: T0 + 120 * DAY, label: 'wip', files: { 'src/export.ts': numberedLines('export', 5) } });
   r.switch('main');
   r.commit('Polish API errors', { by: 'alice', at: T0 + 150 * DAY, label: 'head', files: { 'src/api/client.ts': numberedLines('client', 18) } });
+  return r;
+}
+
+/**
+ * The `stats` history in a SHA-256 repository, where every object id has 64 hex characters: the same
+ * main branch, people and changes, so each view can be checked against `stats`. A branch off main
+ * adds a `.git-blame-ignore-revs` that lists "Tune cache" by its 64-character hash.
+ */
+function buildSha256(ctx: Context): RepoBuilder {
+  const r = buildStats(ctx, 'sha256', { objectFormat: 'sha256' });
+  r.branch('chore/blame-ignore-revs');
+  r.commit('Skip the cache tuning in blame', {
+    by: 'zoe',
+    at: T0 + 151 * DAY,
+    label: 'ignore-revs',
+    files: { '.git-blame-ignore-revs': `# Tune cache\n${r.sha('late')}\n` },
+  });
+  r.switch('main');
   return r;
 }
 
@@ -869,9 +889,10 @@ class RepoBuilder {
   }
 }
 
-function init(ctx: Context, name: string, options: { bare?: boolean } = {}): RepoBuilder {
+function init(ctx: Context, name: string, options: { bare?: boolean; objectFormat?: 'sha256' } = {}): RepoBuilder {
   const dir = join(ctx.root, name);
-  run(ctx, ctx.root, ['init', '-q', '-b', 'main', ...(options.bare ? ['--bare'] : []), dir]);
+  const format = options.objectFormat ? [`--object-format=${options.objectFormat}`] : [];
+  run(ctx, ctx.root, ['init', '-q', '-b', 'main', ...format, ...(options.bare ? ['--bare'] : []), dir]);
   return new RepoBuilder(dir, ctx.env);
 }
 

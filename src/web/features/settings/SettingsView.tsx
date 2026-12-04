@@ -51,7 +51,7 @@ export function SettingsView() {
   // The revision this page saved: "Saved." outlives the form, which starts over after a save.
   const [savedRevision, setSavedRevision] = useState<string | null>(null);
   if (settings.isError) return <InlineError error={settings.error} />;
-  if (!settings.data) return <p className="text-sm text-zinc-500">Loading settings…</p>;
+  if (!settings.data) return <p className="text-sm text-muted">Loading settings…</p>;
   // A new revision (saved here, or reloaded after a hand edit) starts the form over.
   return (
     <SettingsForm
@@ -154,7 +154,7 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
     >
       <div>
         <h1 className="text-lg font-semibold">Settings</h1>
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1 text-xs text-muted">
           Saved in <code>{tildify(settings.path, home)}</code>, which you can also edit by hand. gittree keeps any other settings in it.
         </p>
       </div>
@@ -174,7 +174,7 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
         <h2 id={`${baseUrlId}-repos`} className="font-semibold">
           Scan roots
         </h2>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           Folders whose repositories the repository menu and the home page list: gittree looks {SCAN_DEPTH} folders deep, skipping hidden
           folders, dependencies (node_modules, vendor, venv) and build output.
         </p>
@@ -188,7 +188,7 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
                   type="button"
                   aria-label={`Remove ${root}`}
                   title="Remove this scan root (its repositories stay where they are)"
-                  className="shrink-0 rounded px-1 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+                  className="shrink-0 rounded px-1 text-xs text-muted hover:text-zinc-900 dark:hover:text-zinc-100"
                   onClick={() => change({ scanRoots: draft.scanRoots.filter((r) => r !== root) })}
                 >
                   ✕
@@ -197,7 +197,7 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
               <FieldError message={fields[`scanRoots.${index}`]} />
             </li>
           ))}
-          {draft.scanRoots.length === 0 && <li className="text-xs text-zinc-500 dark:text-zinc-400">None yet.</li>}
+          {draft.scanRoots.length === 0 && <li className="text-xs text-muted">None yet.</li>}
         </ul>
         <AddRoot home={home} roots={draft.scanRoots} onAdd={(root) => change({ scanRoots: [...draft.scanRoots, root] })} />
         {repos && repos.scan.roots.length > 0 && <ScanLine scannedAt={repos.scan.scannedAt} />}
@@ -241,7 +241,7 @@ function SettingsForm({ settings, justSaved, onSaved }: SettingsFormProps) {
         <h2 id={`${baseUrlId}-branches`} className="font-semibold">
           Branches
         </h2>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           The Branches view rates each branch by its last commit: active, then aging, then stale. Stale branches are the ones to look at
           when tidying up.
         </p>
@@ -327,7 +327,7 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
       </label>
       {children}
       <FieldError message={error} />
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>
+      <p className="text-xs text-muted">{hint}</p>
     </div>
   );
 }
@@ -344,7 +344,7 @@ function DaysInput({ id, value, onChange }: { id: string; value: string; onChang
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
-      <span className="text-zinc-500 dark:text-zinc-400">days</span>
+      <span className="text-muted">days</span>
     </div>
   );
 }
@@ -360,10 +360,10 @@ function FieldError({ message }: { message: string | undefined }) {
 
 function RootStatus({ status, saved }: { status: ScanRootStatus | undefined; saved: boolean }) {
   const className = 'shrink-0 text-xs';
-  if (!saved) return <span className={cx(className, 'text-zinc-500 dark:text-zinc-400')}>not saved yet</span>;
+  if (!saved) return <span className={cx(className, 'text-muted')}>not saved yet</span>;
   if (!status) return null;
   if (status.problem) return <span className={cx(className, 'text-amber-700 dark:text-amber-400')}>{status.problem}</span>;
-  return <span className={cx(className, 'text-zinc-500 dark:text-zinc-400')}>{plural(status.found, 'repository', 'repositories')}</span>;
+  return <span className={cx(className, 'text-muted')}>{plural(status.found, 'repository', 'repositories')}</span>;
 }
 
 function ScanLine({ scannedAt }: { scannedAt: number | null }) {
@@ -371,7 +371,7 @@ function ScanLine({ scannedAt }: { scannedAt: number | null }) {
   const now = useNow(30_000);
   const [scanning, setScanning] = useState(false);
   return (
-    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+    <p className="text-xs text-muted">
       {scannedAt !== null && <>Scanned {longAge(scannedAt, now)} · </>}
       <button
         type="button"
@@ -466,7 +466,7 @@ function AddRoot({ home, roots, onAdd }: { home: string; roots: readonly string[
                 )}
                 onClick={() => complete(dir.path)}
               >
-                {dir.name}/{dir.repo && <span className="ml-auto font-sans text-[10px] text-zinc-500 uppercase">repository</span>}
+                {dir.name}/{dir.repo && <span className="ml-auto font-sans text-[10px] text-muted uppercase">repository</span>}
               </button>
             </li>
           ))}
