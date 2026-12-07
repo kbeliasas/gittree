@@ -3,6 +3,7 @@ import { QueryClient, queryOptions } from '@tanstack/react-query';
 import {
   BlamePayload,
   BranchChecksPayload,
+  ChangesPayload,
   CommitDetails,
   DirsResponse,
   FileDiff,
@@ -15,6 +16,7 @@ import {
   ReposResponse,
   SettingsResponse,
   TreePayload,
+  type ChangeArea,
   type CompareWith,
   type GraphOrder,
 } from '../../shared/api.ts';
@@ -129,14 +131,45 @@ export const settingsQuery = () =>
 
 /**
  * Loads what depends on refs and HEAD again: the repository's summary, its graph pages, message
- * bodies and stats. Commits, diffs and file lists are keyed by hash and never change; searches are
- * keyed by the graph's snapshot, so they follow the new graph on their own.
+ * bodies, stats and uncommitted changes. Commits, diffs and file lists are keyed by hash and never
+ * change; searches are keyed by the graph's snapshot, so they follow the new graph on their own.
  */
 export function reloadRepo(client: QueryClient, repoId: string): Promise<void> {
   return Promise.all(
-    [['repo', repoId], ['graph', repoId], ['messages', repoId], ['stats', repoId]].map((queryKey) => client.invalidateQueries({ queryKey })),
+    [['repo', repoId], ['graph', repoId], ['messages', repoId], ['stats', repoId], changesKey(repoId)].map((queryKey) =>
+      client.invalidateQueries({ queryKey }),
+    ),
   ).then(() => undefined);
 }
+
+/** The Changes view's list and diffs: invalidating it reads the working tree again. */
+export const changesKey = (repoId: string) => ['changes', repoId];
+
+/**
+ * The working tree's uncommitted changes (PLAN §8 Changes view). They change without any ref
+ * moving: read again whenever the view opens, the window regains focus, and on Refresh.
+ */
+export const changesQuery = (repoId: string) =>
+  queryOptions({
+    queryKey: [...changesKey(repoId), 'list'],
+    queryFn: ({ signal }) => getJson(`/api/repos/${repoId}/changes`, ChangesPayload, signal),
+    staleTime: 0,
+  });
+
+/**
+ * One file's uncommitted change in one group. Structural sharing keeps the object while its
+ * contents stay the same, so a refetch that finds nothing new doesn't redraw or highlight again.
+ */
+export const changeDiffQuery = (repoId: string, area: ChangeArea, path: string, old: string | undefined, ignoreWhitespace: boolean) =>
+  queryOptions({
+    queryKey: [...changesKey(repoId), 'diff', area, path, old ?? null, ignoreWhitespace],
+    queryFn: ({ signal }) => {
+      const query = new URLSearchParams({ area, path, ...(old !== undefined ? { old } : {}), ws: ignoreWhitespace ? '1' : '0' });
+      return getJson(`/api/repos/${repoId}/changes/diff?${query}`, FileDiff, signal);
+    },
+    staleTime: 0,
+    gcTime: 30_000,
+  });
 
 /** Commits never change, so details and diffs stay cached for the session. */
 export const commitQuery = (repoId: string, sha: string, compare: CompareWith) =>

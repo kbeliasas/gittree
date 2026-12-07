@@ -964,3 +964,86 @@ export const StatsEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('error'), error: z.string(), message: z.string() }),
 ]);
 export type StatsEvent = z.infer<typeof StatsEvent>;
+
+// ---------------------------------------------------------------------------
+// Uncommitted changes (PLAN §8 "Uncommitted changes": the Changes view)
+
+/** Where an uncommitted change is: git status's groups. */
+export const ChangeArea = z.enum(['conflicts', 'staged', 'unstaged', 'untracked']);
+export type ChangeArea = z.infer<typeof ChangeArea>;
+
+/** How the two sides of a merge, rebase, … disagree about a conflicted file (git status's XY). */
+export const ConflictKind = z.enum([
+  'both-modified', // UU
+  'both-added', // AA
+  'both-deleted', // DD
+  'added-by-us', // AU
+  'added-by-them', // UA
+  'deleted-by-us', // DU
+  'deleted-by-them', // UD
+]);
+export type ConflictKind = z.infer<typeof ConflictKind>;
+
+/** Untracked files listed, at most; the rest are counted (a forgotten .gitignore can leave many thousands). */
+export const MAX_UNTRACKED_LISTED = 5_000;
+/** Untracked files up to this size are shown in full (and their lines counted); bigger ones aren't shown. */
+export const MAX_UNTRACKED_BYTES = 4 * 1024 * 1024;
+
+/** A changed file of the working tree or the index: what a commit's file list says, plus what only these have. */
+export const WorkingFile = ChangedFile.extend({
+  /** Conflicts: how the sides disagree. */
+  conflict: ConflictKind.optional(),
+  /** A submodule: what changed in it (a different commit checked out, changed files, new files). */
+  submodule: z.object({ commit: z.boolean(), modified: z.boolean(), untracked: z.boolean() }).optional(),
+  /** Untracked: a folder that holds another repository (git would add it as a submodule). */
+  repository: z.literal(true).optional(),
+});
+export type WorkingFile = z.infer<typeof WorkingFile>;
+
+/** What is going on in the working tree that git status alone doesn't say (from the files git keeps in the git directory). */
+export const WorkOperation = z.object({
+  kind: z.enum(['merge', 'rebase', 'cherry-pick', 'revert', 'am', 'bisect']),
+  /** Commits being merged, cherry-picked or reverted (full hashes); a rebase's commit that stopped, when git says. */
+  commits: z.array(Sha),
+  /** A merge: the first line of its message ("Merge branch 'feature/login'"). */
+  subject: z.string().optional(),
+  /** A rebase: the branch being rebased, and the commit it goes onto. */
+  branch: z.string().optional(),
+  onto: Sha.optional(),
+  /** A rebase or `git am`: the step it is at, of how many. */
+  step: z.number().int().nonnegative().optional(),
+  steps: z.number().int().nonnegative().optional(),
+});
+export type WorkOperation = z.infer<typeof WorkOperation>;
+
+export const ChangesPayload = z.object({
+  /** HEAD as git status saw it. */
+  head: HeadInfo,
+  /** The branch's upstream and how far apart they are; `gone`: configured, but the remote branch isn't there. */
+  upstream: z
+    .object({ name: z.string(), ahead: z.number().int().nonnegative(), behind: z.number().int().nonnegative(), gone: z.literal(true).optional() })
+    .nullable(),
+  operation: WorkOperation.nullable(),
+  /** Unmerged files (status `unmerged`), during a merge, rebase, cherry-pick, … */
+  conflicts: z.array(WorkingFile),
+  /** The index compared with HEAD: what a commit would take. */
+  staged: z.array(WorkingFile),
+  /** The working tree compared with the index. */
+  unstaged: z.array(WorkingFile),
+  /** Files git doesn't track and doesn't ignore (status `added`), at most MAX_UNTRACKED_LISTED. */
+  untracked: z.array(WorkingFile),
+  /** All untracked files, listed or not. */
+  untrackedTotal: z.number().int().nonnegative(),
+});
+export type ChangesPayload = z.infer<typeof ChangesPayload>;
+
+export const ChangeDiffQuery = z.object({
+  area: ChangeArea,
+  /** A path from the area's list (`WorkingFile.path`). */
+  path: RepoPath,
+  /** Staged renames and copies: where the file came from (`WorkingFile.oldPath`). */
+  old: RepoPath.optional(),
+  /** `1`: ignore whitespace (`git diff -w`). */
+  ws: z.enum(['0', '1']).default('0'),
+});
+export type ChangeDiffQuery = z.infer<typeof ChangeDiffQuery>;

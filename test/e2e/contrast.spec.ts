@@ -91,6 +91,14 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.locator('[data-checking]')).toHaveCount(0);
       await check('Branches: statuses and a branch’s details');
 
+      await at(`${repo('changes')}/changes?area=staged&file=src%2Fapp.ts`);
+      await expect(page.getByRole('region', { name: 'Diff' }).locator('[data-highlighted="typescript"]')).toBeVisible();
+      await check('Changes: every group, a diff with syntax colours');
+
+      await at(`${repo('merging')}/changes?area=conflicts&file=src%2Fconfig.ts`);
+      await expect(page.getByRole('region', { name: 'Diff' })).toContainText('<<<<<<< HEAD');
+      await check('Changes: a merge stopped at conflicts');
+
       await at(`${repo('files')}/files`);
       await page.getByRole('searchbox', { name: 'Filter files' }).fill('help');
       await expect(page.getByRole('tree', { name: 'Files' }).locator('mark').first()).toBeVisible();

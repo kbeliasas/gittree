@@ -22,6 +22,7 @@ export const READ_SUBCOMMANDS = [
   'symbolic-ref',
   'config',
   'version',
+  'status', // the Changes view; GIT_OPTIONAL_LOCKS=0 keeps it from writing the index (env.ts)
 ] as const;
 
 export type ReadSubcommand = (typeof READ_SUBCOMMANDS)[number];
@@ -113,6 +114,9 @@ const SYMBOLIC_REF_SAFE_FLAG = /^(?:-q|--quiet|--short|--no-recurse)$/;
 const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const BLAME_SAFE_FLAG = /^(?:--porcelain|--root|-w|-M|-C|--ignore-revs-file=|--ignore-rev=(?:[0-9a-f]{40}|[0-9a-f]{64}))$/;
 const FETCH_SAFE_FLAG = /^(?:--all|--prune|--progress|--quiet|--verbose)$/;
+/** Machine-readable output only: no long format (it may suggest commands and run submodule summaries). */
+const STATUS_SAFE_FLAG =
+  /^(?:--porcelain=v2|-z|--branch|--show-stash|--find-renames|--no-renames|--untracked-files=(?:all|normal|no)|--ignore-submodules=(?:none|untracked|dirty|all))$/;
 
 const SUBCOMMAND_RULES: Partial<Record<string, Rule>> = {
   // Only `config --get[-all|-regexp] <key> [<value-pattern>]`: never set, unset or edit.
@@ -137,6 +141,12 @@ const SUBCOMMAND_RULES: Partial<Record<string, Rule>> = {
   blame: ({ args, revs, paths }) => {
     if (args.some((a) => !BLAME_SAFE_FLAG.test(a)) || revs.length !== 1 || !FULL_HASH.test(revs[0]!) || paths.length !== 1) {
       throw disallowed('git blame takes one full commit hash and one path, with --porcelain, --root, -w, -M, -C and --ignore-rev=<hash> only');
+    }
+  },
+  // Porcelain v2 with known flags; pathspecs only (no revisions: status has none).
+  status: ({ args, revs }) => {
+    if (args.some((a) => !STATUS_SAFE_FLAG.test(a)) || !args.includes('--porcelain=v2') || revs.length > 0) {
+      throw disallowed('git status is limited to --porcelain=v2 output with -z, --branch, --show-stash, rename, untracked and submodule options');
     }
   },
   // Fixed shape: no remote names, refspecs or --upload-pack style options.

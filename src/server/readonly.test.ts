@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { fixtureGit } from '../../test/fixtures/build.ts';
 import { HOST, makeTestApp, signIn, tempConfigDir, type TestApp } from '../../test/helpers/app.ts';
 import { NO_LAZY_FETCH_SUPPORTED } from '../../test/helpers/git.ts';
+import type { ChangeArea } from '../shared/api.ts';
+import { readChanges } from './changes/changes.ts';
 import type { Repo } from './repos/repo.ts';
 import { CONFIG_FILE } from './settings/settings.ts';
 
@@ -26,6 +28,8 @@ interface Sample {
   merge: string | null;
   /** A text file HEAD added or changed that has lines, for blame and line history. */
   text: string | null;
+  /** Every uncommitted change, by area (none in bare repositories). */
+  changes: Array<{ area: ChangeArea; path: string; old?: string }>;
 }
 
 /** A GET by its URL, or another method with a JSON body. */
@@ -81,6 +85,14 @@ const SAMPLES: Record<string, (sample: Sample) => SampleRequest[]> = {
   // Counting lines reads file contents: partial clones count the files they changed, without lines.
   // What was counted is written to gittree's cache folder (a scratch folder here), never a repository.
   'GET /api/repos/:id/stats': ({ repo }) => [`/api/repos/${repo.id}/stats`, `/api/repos/${repo.id}/stats?ref=*&excl=0&since=0&until=4102444800`],
+  // A bare repository has no working tree: it answers 400 no_working_tree.
+  'GET /api/repos/:id/changes': ({ repo }) => (repo.bare ? [] : [`/api/repos/${repo.id}/changes`]),
+  // Untracked files are read from disk; the others through git diff against the index or HEAD.
+  'GET /api/repos/:id/changes/diff': ({ repo, changes }) =>
+    changes.map(({ area, path, old }, i) => {
+      const query = new URLSearchParams({ area, path, ...(old !== undefined ? { old } : {}), ...(i === 0 ? { ws: '1' } : {}) });
+      return `/api/repos/${repo.id}/changes/diff?${query}`;
+    }),
   'GET /api/repos/:id/diff': ({ repo, head, file }) =>
     head && file
       ? [`/api/repos/${repo.id}/diff?sha=${head}&path=${encodeURIComponent(file)}`, `/api/repos/${repo.id}/diff?sha=${head}&path=${encodeURIComponent(file)}&ws=1`]
@@ -112,7 +124,7 @@ beforeAll(async () => {
     { configDir, cacheDir: realpathSync(mkdtempSync(join(inject('scratch'), 'cache-'))) },
   );
   cookie = await signIn(t);
-  samples = t.repos.map((repo) => {
+  samples = await Promise.all(t.repos.map(async (repo) => {
     const git = (...args: string[]) => fixtureGit(fixtures, repo.path, args);
     let head: string | null = null;
     try {
@@ -122,8 +134,14 @@ beforeAll(async () => {
     }
     const file = head ? (git('diff-tree', '-r', '-z', '--name-only', '--no-commit-id', '--root', head).split('\0')[0] ?? null) : null;
     const merge = git('rev-list', '-n1', '--min-parents=2', '--all') || null;
-    return { repo, head, file: file || null, merge, text: head ? textFile(git, head) : null };
-  });
+    return { repo, head, file: file || null, merge, text: head ? textFile(git, head) : null, changes: await changedFiles(repo) };
+  }));
+  // Tracked files whose timestamps changed but whose contents didn't: git diff against the working
+  // tree would rewrite the index to record the new timestamps, but for diff.autoRefreshIndex=false.
+  const later = new Date(Date.now() + 60_000);
+  for (const path of [join(fixtures.repos.changes.dir, 'README.md'), join(fixtures.repos.merging.dir, 'src', 'feature.ts')]) {
+    utimesSync(path, later, later);
+  }
 });
 afterAll(() => t.app.close());
 
@@ -157,6 +175,14 @@ describe('read-only guarantee', () => {
     if (NO_LAZY_FETCH_SUPPORTED) expect(missing, 'requests answered 409 objects_missing').not.toEqual([]);
   }, 60_000); // every route on every fixture, while the other test files run too
 });
+
+async function changedFiles(repo: Repo): Promise<Sample['changes']> {
+  if (repo.bare) return [];
+  const payload = await readChanges(t.git, repo);
+  return (['conflicts', 'staged', 'unstaged', 'untracked'] as const).flatMap((area) =>
+    payload[area].map(({ path, oldPath }) => ({ area, path, ...(area === 'staged' && oldPath !== undefined ? { old: oldPath } : {}) })),
+  );
+}
 
 /**
  * A regular, non-empty text file that `head` added or changed (numstat counts its lines). In a

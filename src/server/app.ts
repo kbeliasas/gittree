@@ -15,6 +15,7 @@ import type { GitRunner } from './git/runner.ts';
 import { consoleLogger, redactToken } from './logger.ts';
 import type { RepoRegistry } from './repos/registry.ts';
 import { authRoutes } from './routes/auth.ts';
+import { changeRoutes } from './routes/changes.ts';
 import { cliRoutes } from './routes/cli.ts';
 import { commitRoutes } from './routes/commits.ts';
 import { fetchRoutes } from './routes/fetch.ts';
@@ -127,6 +128,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   searchRoutes(app, { git, registry });
   branchRoutes(app, { git, registry });
   fileRoutes(app, { git, registry });
+  changeRoutes(app, { git, registry });
   fetchRoutes(app, { git, registry, timeoutMs: options.fetchTimeoutMs });
   statsRoutes(app, { git, registry, configDir, cache: new ChangeCache(options.cacheDir ?? null), tuning: options.statsTuning });
   settingsRoutes(app, { configDir, registry });

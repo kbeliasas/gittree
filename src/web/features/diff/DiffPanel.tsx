@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, type QueryKey, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { DIFF_AUTOLOAD_MAX_LINES, type ChangedFile, type CommitDetails, type CompareWith, type FileDiff } from '../../../shared/api.ts';
@@ -113,13 +113,14 @@ function withoutFile(details: UseQueryResult<CommitDetails>, data: CommitDetails
   return 'Loading…'; // until the first file opens
 }
 
-export function ModeToggle({ mode, onChange, disabled }: { mode: DiffMode; onChange(mode: DiffMode): void; disabled: boolean }) {
+export function ModeToggle(props: { mode: DiffMode; onChange(mode: DiffMode): void; disabled: boolean; disabledTitle?: string }) {
+  const { mode, onChange, disabled, disabledTitle = 'Conflict resolutions are shown unified' } = props;
   return (
     <div
       role="group"
       aria-label="Diff layout"
       className="flex overflow-hidden rounded border border-zinc-300 dark:border-zinc-700"
-      title={disabled ? 'Conflict resolutions are shown unified' : undefined}
+      title={disabled ? disabledTitle : undefined}
     >
       {(['split', 'unified'] as const).map((value) => (
         <button
@@ -153,15 +154,50 @@ interface FileDiffViewProps {
   focus?: { start: number; end: number } | null;
 }
 
-/** One file's diff with its header: binary and large diffs say so instead. */
+/** A commit's change to one file. */
 export function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mode, onHistory, focus }: FileDiffViewProps) {
+  return (
+    <DiffView
+      file={file}
+      query={diffQuery(repoId, sha, compare, file.path, ignoreWhitespace)}
+      cacheKey={[repoId, sha, String(compare), file.path, ignoreWhitespace]}
+      focusKey={`${sha}:${file.path}`}
+      ignoreWhitespace={ignoreWhitespace}
+      mode={mode}
+      onHistory={onHistory}
+      focus={focus}
+    />
+  );
+}
+
+interface DiffViewProps<Key extends QueryKey> {
+  file: ChangedFile;
+  /** Loads the diff once it is to be shown: never for a binary file, for a large one when asked. */
+  query: UseQueryOptions<FileDiff, Error, FileDiff, Key>;
+  /** Caches the diff's highlighting; the contents' identity is added, as uncommitted changes change. */
+  cacheKey: readonly unknown[];
+  /** The diff takes the keyboard focus when this changes (another file). */
+  focusKey: string;
+  ignoreWhitespace: boolean;
+  mode: DiffMode;
+  /** Shows a History button that opens the file's history in the Files view. */
+  onHistory?(path: string): void;
+  /** Lines of the new version to mark and scroll to. */
+  focus?: { start: number; end: number } | null;
+  /** What to say when no line changed; by default it follows from the file's status and modes. */
+  emptyMessage?: string;
+}
+
+/** One file's diff with its header: binary and large diffs say so instead. */
+export function DiffView<Key extends QueryKey>(props: DiffViewProps<Key>) {
+  const { file, query: options, cacheKey, focusKey, ignoreWhitespace, mode, onHistory, focus, emptyMessage } = props;
   const changedLines = (file.additions ?? 0) + (file.deletions ?? 0);
   const large = changedLines > DIFF_AUTOLOAD_MAX_LINES;
   const [loadAnyway, setLoadAnyway] = useState(false);
   const enabled = !file.binary && (!large || loadAnyway);
-  const query = useQuery({ ...diffQuery(repoId, sha, compare, file.path, ignoreWhitespace), enabled });
+  const query = useQuery({ ...options, enabled });
   const scrollRef = useRef<HTMLDivElement>(null);
-  useFocusOnChange(scrollRef, `${sha}:${file.path}`, query.data !== undefined);
+  useFocusOnChange(scrollRef, focusKey, query.data !== undefined);
 
   let body: ReactNode;
   if (file.binary) {
@@ -195,11 +231,11 @@ export function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mod
   } else if (query.data.binary) {
     body = <Notice>Binary file — not shown.</Notice>;
   } else if (!hasChanges(query.data)) {
-    body = <Notice>{emptyDiffMessage(file, ignoreWhitespace)}</Notice>;
+    body = <Notice>{emptyMessage ?? emptyDiffMessage(file, ignoreWhitespace)}</Notice>;
   } else {
-    body = (
-      <DiffLines diff={query.data} mode={mode} cacheKey={[repoId, sha, String(compare), file.path, ignoreWhitespace]} scrollRef={scrollRef} focus={focus} />
-    );
+    // New contents (the file was edited again) start over: highlighting, unfolded lines, scrolling.
+    const identity = identityOf(query.data);
+    body = <DiffLines key={identity} diff={query.data} mode={mode} cacheKey={[...cacheKey, identity]} scrollRef={scrollRef} focus={focus} />;
   }
 
   return (
@@ -208,6 +244,19 @@ export function FileDiffView({ repoId, sha, compare, file, ignoreWhitespace, mod
       {body}
     </>
   );
+}
+
+const identities = new WeakMap<FileDiff, number>();
+let lastIdentity = 0;
+
+/** A number per diff object. A refetch with the same contents keeps the object (structural sharing), so its number too. */
+function identityOf(diff: FileDiff): number {
+  let identity = identities.get(diff);
+  if (identity === undefined) {
+    identity = ++lastIdentity;
+    identities.set(diff, identity);
+  }
+  return identity;
 }
 
 /** Whether any line is added or removed (in any marker column, for combined diffs). */

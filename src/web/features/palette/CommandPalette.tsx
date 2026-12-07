@@ -168,6 +168,9 @@ function PaletteDialog({ mode }: { mode: PaletteMode }) {
         },
         'b',
       ),
+      action('changes-view', 'Changes view', 'Uncommitted changes: conflicts, staged, unstaged and untracked files, with their diffs', () =>
+        void navigate({ to: '/r/$repoId/changes', params: { repoId } }),
+      ),
       action('branches-view', 'Branches view', 'Stale, merged and gone branches, and the commands that delete them', () =>
         void navigate({ to: '/r/$repoId/branches', params: { repoId } }),
       ),

@@ -21,6 +21,9 @@ export const BASE_CONFIG: readonly string[] = [
   'log.follow=false', // following renames is an explicit choice per request
   'i18n.logOutputEncoding=UTF-8',
   'diff.noprefix=false',
+  // `git diff` against the working tree rewrites the index to refresh files whose stat data changed
+  // (a touched file), even with GIT_OPTIONAL_LOCKS=0. Off, it compares their contents instead.
+  'diff.autoRefreshIndex=false',
   'diff.mnemonicPrefix=false',
   // Porcelain blame says which lines it passed over a skipped commit (`ignored`) or couldn't (`unblamable`).
   'blame.markIgnoredLines=true',
