@@ -43,6 +43,7 @@ describe('allowlist', () => {
         'rev-list',
         'rev-parse',
         'show',
+        'status',
         'symbolic-ref',
         'version',
       ].sort(),
@@ -176,6 +177,22 @@ describe('allowlist', () => {
 
   it('gives blame its revision without --end-of-options, which would hide the -- before the path', () => {
     expect(buildArgs('blame', { args: ['--porcelain'], revs: [HASH], paths: ['-a.ts'] }).slice(-5)).toEqual(['blame', '--porcelain', HASH, '--', '-a.ts']);
+  });
+
+  it.each([
+    [['--porcelain=v2', '-z', '--branch', '--untracked-files=all', '--find-renames'], [], true],
+    [['--porcelain=v2', '-z', '--show-stash', '--no-renames', '--untracked-files=no', '--ignore-submodules=dirty'], [], true],
+    [['-z', '--branch'], [], false], // the long format
+    [['--porcelain'], [], false], // version 1
+    [['--porcelain=v2', '--ignored'], [], false],
+    [['--porcelain=v2', '--untracked-files=everything'], [], false],
+    [['--porcelain=v2', '--column'], [], false],
+    [['--porcelain=v2', '-v'], [], false],
+    [['--porcelain=v2'], ['HEAD'], false],
+  ] as const)('status %j %j allowed: %s', async (args, revs, allowed) => {
+    const check = () => assertAllowed('status', parts([...args], [...revs], ['src/a b.ts']), { allowWrite: false });
+    if (allowed) expect(check).not.toThrow();
+    else await expectGitError(check, 'GIT_DISALLOWED');
   });
 
   it.each([

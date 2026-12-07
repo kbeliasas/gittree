@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { RefChange, RepoInfo } from '../../../shared/api.ts';
 import { cx } from '../../lib/cx.ts';
 import { dateTime, longAge, plural, shortSha } from '../../lib/format.ts';
-import { reloadRepo } from '../../lib/queries.ts';
+import { changesKey, reloadRepo } from '../../lib/queries.ts';
 import { useNow } from '../../lib/useNow.ts';
 import { groupChanges } from './changes.ts';
 import { setPanel, startFetch, stopFetch, useFetches, useFetchState, type FetchState } from './fetch.ts';
@@ -230,6 +230,7 @@ function RefreshButton({ repoId, disabled }: { repoId: string; disabled: boolean
     const result = await checkSnapshot(repoId);
     if (result === 'unchanged') {
       void client.invalidateQueries({ queryKey: ['repo', repoId] }); // a fetch elsewhere may have brought nothing new
+      void client.invalidateQueries({ queryKey: changesKey(repoId) }); // files change without any ref moving
       setState('fresh');
     } else {
       await reloadRepo(client, repoId);
@@ -242,7 +243,7 @@ function RefreshButton({ repoId, disabled }: { repoId: string; disabled: boolean
       type="button"
       className={BUTTON}
       disabled={disabled || state === 'busy'}
-      title="Look for new commits, branches and tags (from a terminal or an IDE) and reload if anything moved"
+      title="Look for new commits, branches and tags (from a terminal or an IDE) and reload if anything moved; read the uncommitted changes again"
       onClick={() => void refresh()}
     >
       {state === 'busy' ? 'Refreshing…' : state === 'fresh' ? 'Up to date' : 'Refresh'}

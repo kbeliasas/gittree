@@ -136,6 +136,40 @@
       ],
       "port": 4797,
       "url": "http://127.0.0.1:4797"
+    },
+    {
+      "name": "gittree-changes",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
+        "node",
+        "dist/server/cli.js",
+        "test/fixtures/.repos/changes",
+        "--new",
+        "--no-open",
+        "--port",
+        "4798"
+      ],
+      "port": 4798,
+      "url": "http://127.0.0.1:4798"
+    },
+    {
+      "name": "gittree-merging",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "XDG_CONFIG_HOME=test/fixtures/.repos/.home/.config",
+        "XDG_CACHE_HOME=test/fixtures/.repos/.home/.cache",
+        "node",
+        "dist/server/cli.js",
+        "test/fixtures/.repos/merging",
+        "--new",
+        "--no-open",
+        "--port",
+        "4799"
+      ],
+      "port": 4799,
+      "url": "http://127.0.0.1:4799"
     }
   ]
 }

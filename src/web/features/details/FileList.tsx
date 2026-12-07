@@ -54,20 +54,24 @@ export function visiblePath(path: string): string {
 /** Files above this are listed after a click, so huge commits don't stall the panel. */
 const SHOWN_AT_FIRST = 500;
 
-interface FileListProps {
-  files: readonly ChangedFile[];
+interface FileListProps<File extends ChangedFile> {
+  files: readonly File[];
   /** The file whose diff is open. */
   selected?: string;
   onOpen(path: string): void;
   /** Shows a History button per file (on hover or focus) that opens its history in the Files view. */
   onHistory?(path: string): void;
+  /** The path whose history a file's History button opens (a staged rename's old path); null: no button. Default: its own path. */
+  historyPath?(file: File): string | null;
+  /** A word or two shown in place of the line counts (a conflict's kind). */
+  note?(file: File): string | undefined;
 }
 
 /** PLAN §8: changed files grouped by folder, with status and +/−. */
-export function FileList({ files, selected, onOpen, onHistory }: FileListProps) {
+export function FileList<File extends ChangedFile>({ files, selected, onOpen, onHistory, historyPath, note }: FileListProps<File>) {
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? files : files.slice(0, SHOWN_AT_FIRST);
-  const groups: Array<{ folder: string; files: ChangedFile[] }> = [];
+  const groups: Array<{ folder: string; files: File[] }> = [];
   for (const file of shown) {
     const folder = dirname(file.path);
     const group = groups.at(-1);
@@ -88,6 +92,8 @@ export function FileList({ files, selected, onOpen, onHistory }: FileListProps) 
             {group.files.map((file) => {
               const moved = file.oldPath !== undefined && file.oldPath !== file.path;
               const isSelected = file.path === selected;
+              const history = onHistory ? (historyPath ? historyPath(file) : file.path) : null;
+              const label = note?.(file);
               return (
                 <li key={file.path} className="group flex items-center">
                   <button
@@ -110,16 +116,22 @@ export function FileList({ files, selected, onOpen, onHistory }: FileListProps) 
                         </span>
                       )}
                     </span>
-                    <LineCounts file={file} />
+                    {label ? <span className="shrink-0 text-xs text-muted">{label}</span> : <LineCounts file={file} />}
                   </button>
-                  {onHistory && (
+                  {onHistory && history === null && (
+                    // Keeps the line counts of a file without history in line with the others'.
+                    <span aria-hidden="true" className="invisible ml-0.5 shrink-0 px-1 py-0.5 text-[11px]">
+                      History
+                    </span>
+                  )}
+                  {onHistory && history !== null && (
                     <button
                       type="button"
                       data-history-for={file.path}
                       className="ml-0.5 shrink-0 rounded px-1 py-0.5 text-[11px] text-muted opacity-0 group-hover:opacity-100 hover:bg-zinc-100 hover:text-zinc-900 focus:opacity-100 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                      title={`${file.path}: its commits, renames followed (Files view)`}
-                      aria-label={`History of ${file.path}`}
-                      onClick={() => onHistory(file.path)}
+                      title={`${history}: its commits, renames followed (Files view)`}
+                      aria-label={`History of ${history}`}
+                      onClick={() => onHistory(history)}
                     >
                       History
                     </button>

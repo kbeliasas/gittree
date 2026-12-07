@@ -50,6 +50,8 @@ export const FIXTURE_NAMES = [
   'blame', // a file over 200 days: rename, merge, a function moved in from another file, a reindent in .git-blame-ignore-revs
   'stats', // five months by four people (one via .mailmap): lockfile and dist/ changes, a binary file, a rename, merges, a squash commit, an unmerged branch
   'sha256', // `stats` again in a SHA-256 repository (64-character hashes), plus a branch whose .git-blame-ignore-revs lists one
+  'changes', // uncommitted changes in every group: staged, unstaged, both, untracked (text, empty, binary, symlink, odd names); an upstream one commit behind
+  'merging', // a merge stopped at conflicts (both modified, both added, deleted by us and by them) next to a cleanly merged file
 ] as const;
 export type FixtureName = (typeof FIXTURE_NAMES)[number];
 
@@ -178,6 +180,8 @@ export function buildFixtures(rootDir: string): Fixtures {
       blame: buildBlame(ctx).result(),
       stats: buildStats(ctx).result(),
       sha256: buildSha256(ctx).result(),
+      changes: buildChanges(ctx).result(),
+      merging: buildMerging(ctx).result(),
     },
   };
 }
@@ -738,6 +742,115 @@ function buildSha256(ctx: Context): RepoBuilder {
   return r;
 }
 
+/**
+ * PLAN §8 "Uncommitted changes": a working tree with something in every group. Staged: an edit, a new
+ * file, a deletion and a rename with an edit; unstaged: an edit, a deletion, a mode change and a
+ * binary edit; src/both.ts staged and then edited again; untracked: text (one file in a folder, one
+ * with a space and non-ASCII letters), an empty file, binary bytes and a symlink. `origin/main` (never
+ * fetched) is a commit behind main.
+ */
+function buildChanges(ctx: Context): RepoBuilder {
+  const r = init(ctx, 'changes');
+  // Only read for the upstream and the hosting link; nothing is fetched from it.
+  r.git(['remote', 'add', 'origin', 'https://github.com/example/changes.git']);
+  r.commit('Start the app', {
+    by: 'alice',
+    at: T0,
+    label: 'root',
+    files: {
+      'README.md': '# Changes\n\nA working tree with something in every group.\n',
+      'src/app.ts': numberedLines('app', 12),
+      'src/util.ts': numberedLines('util', 8),
+      'src/both.ts': numberedLines('both', 6),
+      'src/old-name.ts': numberedLines('moved', 10),
+      'docs/drop.md': '# Dropped\n\nStaged for deletion.\n',
+      'docs/notes.md': '# Notes\n\nDeleted from disk, not staged.\n',
+      'scripts/run.sh': '#!/bin/sh\necho run\n',
+      'assets/logo.png': fakePng(1),
+    },
+  });
+  r.git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  r.git(['branch', '--quiet', '--set-upstream-to=origin/main']);
+  r.commit('Tune the util constants', { by: 'bob', at: T0 + DAY, label: 'head', files: { 'src/util.ts': numberedLines('util', 9) } });
+
+  // Staged.
+  r.edit({
+    'src/app.ts': numberedLines('app', 12).replace('app3 = 3', 'app3 = 30'),
+    'src/new.ts': "export const fresh = 'new';\nexport const count = 2;\n",
+    'src/both.ts': numberedLines('both', 6).replace('both2 = 2', 'both2 = 20'),
+  });
+  r.git(['add', '--', 'src/app.ts', 'src/new.ts', 'src/both.ts']);
+  r.git(['rm', '-q', '--', 'docs/drop.md']);
+  r.git(['mv', 'src/old-name.ts', 'src/renamed.ts']);
+  r.edit({ 'src/renamed.ts': numberedLines('moved', 10).replace('moved10 = 10', 'moved10 = 100') });
+  r.git(['add', '--', 'src/renamed.ts']);
+  // Unstaged.
+  r.edit({
+    'src/both.ts': numberedLines('both', 6).replace('both2 = 2', 'both2 = 20').replace('both5 = 5', 'both5 = 50'),
+    'src/util.ts': `${numberedLines('util', 9)}export const util10 = 10;\n`,
+    'docs/notes.md': null,
+    'scripts/run.sh': { executable: '#!/bin/sh\necho run\n' },
+    'assets/logo.png': fakePng(2),
+  });
+  // Untracked.
+  r.edit({
+    'TODO.md': '# To do\n\n- Ship the Changes view\n',
+    'drafts/idea.txt': 'An idea\nwith two lines',
+    'drafts/spaced ü.md': '# Spaced ü\n',
+    'empty.txt': '',
+    'data.bin': new Uint8Array([0, 1, 2, 3, 0, 255]),
+    'readme-link': { symlink: 'README.md' },
+  });
+  return r;
+}
+
+/**
+ * A merge that stopped at conflicts (MERGE_HEAD and MERGE_MSG stay): both sides changed
+ * src/config.ts (both modified) and added src/added.ts (both added); main changed docs/old.md, which
+ * the feature deleted (deleted by them), and deleted docs/legacy.md, which the feature changed
+ * (deleted by us). The feature's src/feature.ts merged cleanly and is staged.
+ */
+function buildMerging(ctx: Context): RepoBuilder {
+  const r = init(ctx, 'merging');
+  r.commit('Start the config', {
+    by: 'carol',
+    at: T0,
+    label: 'root',
+    files: { 'src/config.ts': 'export const retries = 3;\nexport const timeout = 30;\n', 'docs/old.md': '# Old\n', 'docs/legacy.md': '# Legacy\n' },
+  });
+  r.branch('feature/SHOP-40-config');
+  r.commit('SHOP-40 Retry more, drop the old docs', {
+    by: 'bob',
+    at: T0 + DAY,
+    label: 'feature-tip',
+    files: {
+      'src/config.ts': 'export const retries = 5;\nexport const timeout = 30;\n',
+      'src/added.ts': "export const added = 'feature';\n",
+      'src/feature.ts': 'export const feature = true;\n',
+      'docs/old.md': null,
+      'docs/legacy.md': '# Legacy\n\nStill needed.\n',
+    },
+  });
+  r.switch('main');
+  r.commit('Retry once, update the docs', {
+    by: 'carol',
+    at: T0 + DAY + 2 * HOUR,
+    label: 'head',
+    files: {
+      'src/config.ts': 'export const retries = 1;\nexport const timeout = 30;\n',
+      'src/added.ts': "export const added = 'main';\n",
+      'docs/old.md': '# Old\n\nUpdated on main.\n',
+      'docs/legacy.md': null,
+    },
+  });
+  try {
+    r.git(['merge', '--no-ff', '--no-commit', 'feature/SHOP-40-config']);
+  } catch {
+    // exit 1: the conflicts stay for the Changes view
+  }
+  return r;
+}
+
 // ---------------------------------------------------------------------------
 // Builder
 
@@ -868,23 +981,32 @@ class RepoBuilder {
     this.#shas[label] = this.git(['rev-parse', 'HEAD']);
   }
 
+  /** Changes the working tree without staging anything; null deletes the file from disk only. */
+  edit(files: Record<string, FileContent>): void {
+    for (const [path, content] of Object.entries(files)) {
+      if (content === null) rmSync(join(this.dir, path), { force: true });
+      else this.#put(path, content);
+    }
+  }
+
   #write(files: Record<string, FileContent>): void {
     for (const [path, content] of Object.entries(files)) {
-      if (content === null) {
-        this.git(['rm', '-q', '-r', '--', path]);
-        continue;
-      }
-      const full = join(this.dir, path);
-      mkdirSync(dirname(full), { recursive: true });
-      rmSync(full, { force: true }); // replaces files and symlinks alike
-      if (typeof content === 'string' || content instanceof Uint8Array) {
-        writeFileSync(full, content);
-      } else if ('symlink' in content) {
-        symlinkSync(content.symlink, full);
-      } else {
-        writeFileSync(full, content.executable);
-        chmodSync(full, 0o755);
-      }
+      if (content === null) this.git(['rm', '-q', '-r', '--', path]);
+      else this.#put(path, content);
+    }
+  }
+
+  #put(path: string, content: Exclude<FileContent, null>): void {
+    const full = join(this.dir, path);
+    mkdirSync(dirname(full), { recursive: true });
+    rmSync(full, { force: true }); // replaces files and symlinks alike
+    if (typeof content === 'string' || content instanceof Uint8Array) {
+      writeFileSync(full, content);
+    } else if ('symlink' in content) {
+      symlinkSync(content.symlink, full);
+    } else {
+      writeFileSync(full, content.executable);
+      chmodSync(full, 0o755);
     }
   }
 }

@@ -5,6 +5,8 @@ import { ConnectionBar, useServerCheck } from './components/ConnectionBar.tsx';
 import { ErrorScreen, NotFound } from './components/Screens.tsx';
 import { BranchesView } from './features/branches/BranchesView.tsx';
 import { validateBranchesSearch } from './features/branches/search.ts';
+import { ChangesView } from './features/changes/ChangesView.tsx';
+import { validateChangesSearch } from './features/changes/search.ts';
 import { FilesView } from './features/files/FilesView.tsx';
 import { validateFilesSearch } from './features/files/search.ts';
 import { HistoryView } from './features/history/HistoryView.tsx';
@@ -80,6 +82,13 @@ const historyRoute = createRoute({
   component: HistoryView,
 });
 
+const changesRoute = createRoute({
+  getParentRoute: () => repoRoute,
+  path: 'changes',
+  validateSearch: validateChangesSearch,
+  component: ChangesView,
+});
+
 const branchesRoute = createRoute({
   getParentRoute: () => repoRoute,
   path: 'branches',
@@ -110,7 +119,7 @@ const repoSettingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   settingsRoute,
-  repoRoute.addChildren([repoIndexRoute, historyRoute, branchesRoute, filesRoute, statsRoute, repoSettingsRoute]),
+  repoRoute.addChildren([repoIndexRoute, historyRoute, changesRoute, branchesRoute, filesRoute, statsRoute, repoSettingsRoute]),
 ]);
 
 export const router = createRouter({

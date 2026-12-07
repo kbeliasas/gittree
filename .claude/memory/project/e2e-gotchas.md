@@ -2,7 +2,7 @@
 name: e2e-gotchas
 description: Playwright E2E traps in gittree (no DOM types in specs, shortcut-after-goto races, last build vs dist/ under a running gittree and GITTREE_E2E_CLI, frozen clock, one-time sign-in links, waiting before axe, CSP vs waitForFunction strings, late resource timing, browser-pane keys/focus)
 keywords: [e2e, playwright, typecheck, dom, evaluate, shortcut, dist, GITTREE_E2E_CLI, scratch-build, clock, clipboard, sign-in, axe, contrast, csp, waitForFunction, resource-timing, FETCH_HEAD, browser-pane, preview, focus]
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
 ### Rule / Fact
@@ -15,7 +15,9 @@ updated: 2026-12-04
 - **`pnpm exec playwright test` runs the last build; `pnpm test:e2e` rebuilds `dist/`**, which a running gittree
   (a preview, the user's own) serves from. To leave `dist/` alone: `vite build --outDir <dir>/dist/web
   --emptyOutDir`, `tsdown --out-dir <dir>/dist/server`, then `GITTREE_E2E_CLI=<dir>/dist/server/cli.js`, with an
-  absolute `<dir>` ([[toolchain-gotchas]]); `scripts/lib/build.ts` does this for the bench and screenshots.
+  absolute `<dir>` ([[toolchain-gotchas]]) inside the checkout, such as `.bench/e2e` (gitignored): from `/tmp` the
+  built CLI can't resolve `zod` (ERR_MODULE_NOT_FOUND). `scripts/lib/build.ts` does this for the bench and
+  screenshots.
 - **Ages:** fixture dates are fixed (2025); specs that check ages fix the page clock,
   `page.clock.setFixedTime(new Date(fixtures.now * 1000))` (timers keep running). Labels like "fetched next year"
   in such pages are the frozen clock, not a bug: "fetched" is FETCH_HEAD's mtime, so a page meant to look right

@@ -200,4 +200,36 @@ describe('fixture scenarios', () => {
     expect(history('sha256')).toBe(history('stats'));
     expect(git('sha256', 'show', 'chore/blame-ignore-revs:.git-blame-ignore-revs')).toBe(`# Tune cache\n${shas.late}`);
   });
+
+  // --no-optional-locks: test files share the fixtures, and a plain git status may rewrite an index.
+  const status = (name: FixtureName) => git(name, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--branch', '-z').split('\0');
+
+  it('changes: staged, unstaged and untracked changes, a file in two groups, one commit ahead of origin/main', () => {
+    expect(status('changes')).toEqual([
+      '## main...origin/main [ahead 1]',
+      ' M assets/logo.png',
+      'D  docs/drop.md',
+      ' D docs/notes.md',
+      ' M scripts/run.sh',
+      'M  src/app.ts',
+      'MM src/both.ts',
+      'A  src/new.ts',
+      'R  src/renamed.ts',
+      'src/old-name.ts',
+      ' M src/util.ts',
+      '?? TODO.md',
+      '?? data.bin',
+      '?? drafts/idea.txt',
+      '?? drafts/spaced ü.md',
+      '?? empty.txt',
+      '?? readme-link',
+      '',
+    ]);
+    expect(lstatSync(join(repos.changes.dir, 'readme-link')).isSymbolicLink()).toBe(true);
+  });
+
+  it('merging: a merge stopped at conflicts of four kinds next to a cleanly merged file', () => {
+    expect(status('merging')).toEqual(['## main', 'DU docs/legacy.md', 'UD docs/old.md', 'AA src/added.ts', 'UU src/config.ts', 'A  src/feature.ts', '']);
+    expect(git('merging', 'rev-parse', 'MERGE_HEAD')).toBe(repos.merging.shas['feature-tip']);
+  });
 });

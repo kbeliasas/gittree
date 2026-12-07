@@ -68,6 +68,11 @@ export function RepoLayout() {
               </Link>
             </li>
             <li>
+              <Link to="/r/$repoId/changes" params={{ repoId }} className={NAV_LINK} activeProps={NAV_ACTIVE}>
+                Changes
+              </Link>
+            </li>
+            <li>
               <Link to="/r/$repoId/branches" params={{ repoId }} className={NAV_LINK} activeProps={NAV_ACTIVE}>
                 Branches
               </Link>

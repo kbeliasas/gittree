@@ -59,6 +59,9 @@ test.describe('unusual repositories', () => {
     try {
       const { page } = s;
       await expect(page.getByRole('heading', { name: 'No commits yet' })).toBeVisible();
+      await view(page, 'Changes').click();
+      await expect(page.getByRole('heading', { name: 'No uncommitted changes' })).toBeVisible();
+      await expect(page.getByText('No commits yet, nothing staged and no new files.')).toBeVisible();
       await view(page, 'Branches').click();
       await expect(page.getByRole('heading', { name: 'No branches' })).toBeVisible();
       await expect(page.getByText('This repository has no commits yet.')).toBeVisible();
@@ -97,6 +100,10 @@ test.describe('unusual repositories', () => {
       await expect(details(page)).toContainText('Polish API errors');
       await details(page).locator('button[data-path="src/api/client.ts"]').click();
       await expect(page.getByRole('region', { name: 'Diff' })).toContainText('export const client18 = 18;');
+
+      await view(page, 'Changes').click();
+      await expect(page.getByRole('navigation', { name: 'Changed files' })).toContainText(shas.head!.slice(0, 7));
+      await expect(page.getByRole('heading', { name: 'No uncommitted changes' })).toBeVisible();
 
       await view(page, 'Branches').click();
       await expect(page.locator('tr[data-branch]')).toHaveCount(5); // the stats fixture's four, and its own

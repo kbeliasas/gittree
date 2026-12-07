@@ -229,12 +229,12 @@ function toChangedFile(change: RawChange, sizes: ReadonlyMap<string, number>, co
 const SUBMODULE_MODE = '160000';
 
 /** Objects whose size means something: present blobs, not submodule commits. */
-function sizeable(mode: string, object: string): string | undefined {
+export function sizeable(mode: string, object: string): string | undefined {
   return mode === SUBMODULE_MODE || /^0+$/.test(object) ? undefined : object;
 }
 
 /** Sizes of blobs by id, from one `git cat-file --batch-check`. */
-async function readSizes(
+export async function readSizes(
   git: GitRunner,
   repo: Repo,
   objects: ReadonlyArray<string | undefined>,
