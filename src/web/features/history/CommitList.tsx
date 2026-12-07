@@ -1,13 +1,27 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 
-import type { GraphRef } from '../../../shared/api.ts';
+import type { GraphRef, WorkOperation } from '../../../shared/api.ts';
 import { parentCount } from '../../graph/dag.ts';
 import { cx } from '../../lib/cx.ts';
-import { dateTime, shortAge, shortSha } from '../../lib/format.ts';
-import { GraphCell, graphWidth, ROW_HEIGHT } from './GraphCell.tsx';
+import { dateTime, plural, shortAge, shortSha } from '../../lib/format.ts';
+import { operationTitle } from '../changes/selection.ts';
+import { GraphCell, graphWidth, ROW_HEIGHT, UncommittedCell } from './GraphCell.tsx';
 import { badgesFor, RefBadges, type Badge } from './RefBadges.tsx';
 import { isRowLit, useHover, type Emphasis, type LoadedGraph, type ShownGraph } from './state.ts';
+import { listIndexOf, uncommittedLane, viewRowAt } from './uncommitted.ts';
+
+/** PLAN §8: the "Uncommitted changes" row, right above HEAD's commit. */
+export interface UncommittedRow {
+  /** HEAD's view row: the row goes right above it. */
+  at: number;
+  selected: boolean;
+  /** Files with something uncommitted, each once. */
+  files: number;
+  conflicts: number;
+  operation: WorkOperation | null;
+  onSelect(): void;
+}
 
 interface CommitListProps {
   graph: LoadedGraph;
@@ -29,16 +43,21 @@ interface CommitListProps {
   onSelect(row: number): void;
   onFocusRef(ref: GraphRef): void;
   onBadgeMenu(badge: Badge, x: number, y: number): void;
+  /** The "Uncommitted changes" row; null when it isn't shown. */
+  uncommitted: UncommittedRow | null;
 }
 
 /** The virtualized commit list with the graph column (PLAN §7: ~28 px rows, only visible rows drawn). */
 export function CommitList(props: CommitListProps) {
-  const { graph, shown, selected, emphasis, marked, matched, folded, refShown, focused, onSelect, onFocusRef, onBadgeMenu } = props;
+  const { graph, shown, selected, emphasis, marked, matched, folded, refShown, focused, onSelect, onFocusRef, onBadgeMenu, uncommitted } = props;
   const { model, analysis } = graph;
   const { view } = shown;
   const scrollRef = useRef<HTMLDivElement>(null);
+  // List places: the view's rows, and the "Uncommitted changes" row above HEAD's.
+  const at = uncommitted?.at ?? -1;
+  const size = view.dag.count + (uncommitted ? 1 : 0);
   const virtualizer = useVirtualizer({
-    count: view.dag.count,
+    count: size,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
@@ -46,14 +65,16 @@ export function CommitList(props: CommitListProps) {
 
   // Keep the selection in view: centered when a graph or view (re)loads, minimal scrolling when it moves.
   const shownView = useRef<unknown>(null);
+  const selectedIndex = uncommitted?.selected ? at : selected >= 0 ? listIndexOf(selected, at) : -1;
   useLayoutEffect(() => {
-    if (selected < 0) return;
+    if (selectedIndex < 0) return;
     const fresh = shownView.current !== view;
     shownView.current = view;
-    virtualizer.scrollToIndex(selected, { align: fresh ? 'center' : 'auto' });
-  }, [selected, view, virtualizer]);
+    virtualizer.scrollToIndex(selectedIndex, { align: fresh ? 'center' : 'auto' });
+  }, [selectedIndex, view, virtualizer]);
 
-  const width = graphWidth(view.layout.width);
+  const lane = useMemo(() => (at >= 0 ? uncommittedLane(view.layout, at) : -1), [view, at]);
+  const width = graphWidth(Math.max(view.layout.width, lane + 1));
   const badges = useMemo(() => {
     const byRow = new Map<number, Badge[]>();
     const { head, defaultBranch } = model.payload;
@@ -79,33 +100,104 @@ export function CommitList(props: CommitListProps) {
       role="listbox"
       aria-label="Commits"
       data-commit-list
-      aria-activedescendant={selected >= 0 ? `commit-${selected}` : undefined}
-      aria-setsize={view.dag.count}
+      aria-activedescendant={uncommitted?.selected ? 'commit-uncommitted' : selected >= 0 ? `commit-${selected}` : undefined}
+      aria-setsize={size}
       tabIndex={0}
       onPointerLeave={() => useHover.getState().setRow(null)}
     >
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map((item) => (
-          <CommitRow
-            key={item.key}
-            row={item.index}
-            top={item.start}
-            graph={graph}
-            shown={shown}
-            width={width}
-            selected={item.index === selected}
-            emphasis={emphasis}
-            marked={marked?.[item.index] === 1}
-            matched={matched?.[view.rows[item.index]!] === 1}
-            folded={folded?.[view.rows[item.index]!] ?? 0}
-            mark={marks?.get(item.index)}
-            badges={badges.get(view.rows[item.index]!)}
-            focused={focused}
-            onSelect={onSelect}
-            onFocusRef={onFocusRef}
-            onBadgeMenu={onBadgeMenu}
-          />
-        ))}
+        {virtualizer.getVirtualItems().map((item) => {
+          const row = viewRowAt(item.index, at);
+          if (row < 0) {
+            return (
+              <UncommittedListRow
+                key="uncommitted"
+                top={item.start}
+                position={item.index + 1}
+                size={size}
+                head={at}
+                lane={lane}
+                shown={shown}
+                width={width}
+                emphasis={emphasis}
+                row={uncommitted!}
+              />
+            );
+          }
+          return (
+            <CommitRow
+              key={row}
+              row={row}
+              position={item.index + 1}
+              size={size}
+              top={item.start}
+              graph={graph}
+              shown={shown}
+              width={width}
+              selected={row === selected && !uncommitted?.selected}
+              emphasis={emphasis}
+              marked={marked?.[row] === 1}
+              matched={matched?.[view.rows[row]!] === 1}
+              folded={folded?.[view.rows[row]!] ?? 0}
+              mark={marks?.get(row)}
+              badges={badges.get(view.rows[row]!)}
+              focused={focused}
+              onSelect={onSelect}
+              onFocusRef={onFocusRef}
+              onBadgeMenu={onBadgeMenu}
+              uncommittedLane={row === at ? lane : undefined}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The "Uncommitted changes" row: what the working tree has that HEAD doesn't, joined to HEAD's commit below. */
+function UncommittedListRow(props: {
+  top: number;
+  position: number;
+  size: number;
+  /** HEAD's view row. */
+  head: number;
+  lane: number;
+  shown: ShownGraph;
+  width: number;
+  emphasis: Emphasis | null;
+  row: UncommittedRow;
+}) {
+  const { top, position, size, head, lane, shown, width, emphasis, row } = props;
+  const { view, lines } = shown;
+  const lit = emphasis === null || isRowLit(emphasis, head, lines.owner);
+  const style = {
+    transform: `translateY(${top}px)`,
+    height: ROW_HEIGHT,
+    '--row-bg': row.selected ? 'var(--selected-bg)' : 'var(--page-bg)',
+  } as CSSProperties;
+  return (
+    <div
+      role="option"
+      id="commit-uncommitted"
+      aria-selected={row.selected}
+      aria-posinset={position}
+      aria-setsize={size}
+      data-uncommitted
+      data-dim={lit ? undefined : 'true'}
+      className={cx(
+        'absolute top-0 left-0 flex w-full cursor-default items-center text-sm select-none',
+        row.selected ? 'bg-[var(--selected-bg)]' : 'hover:bg-zinc-50 dark:hover:bg-zinc-900/70',
+      )}
+      style={style}
+      onPointerEnter={() => useHover.getState().setRow(null)}
+      onClick={row.onSelect}
+    >
+      <UncommittedCell row={head} count={view.dag.count} layout={view.layout} lines={lines} width={width} emphasis={emphasis} lane={lane} />
+      <div className={cx('flex min-w-0 flex-1 items-center gap-1.5 pr-3 transition-opacity', !lit && 'opacity-35')}>
+        <span className="truncate italic">Uncommitted changes</span>
+        <span className="shrink-0 text-xs text-muted">· {plural(row.files, 'file')}</span>
+        {row.conflicts > 0 && <span className="shrink-0 text-xs text-amber-800 dark:text-amber-400">· {plural(row.conflicts, 'conflict')}</span>}
+        {row.operation && <span className="truncate text-xs text-muted">· {operationTitle(row.operation)}</span>}
       </div>
     </div>
   );
@@ -114,6 +206,9 @@ export function CommitList(props: CommitListProps) {
 interface CommitRowProps {
   /** View row. */
   row: number;
+  /** Its place in the list, from 1, and the list's length (the "Uncommitted changes" row counts). */
+  position: number;
+  size: number;
   top: number;
   graph: LoadedGraph;
   shown: ShownGraph;
@@ -129,10 +224,13 @@ interface CommitRowProps {
   onSelect(row: number): void;
   onFocusRef(ref: GraphRef): void;
   onBadgeMenu(badge: Badge, x: number, y: number): void;
+  /** HEAD's row under the "Uncommitted changes" row: the lane of its dashed line. */
+  uncommittedLane: number | undefined;
 }
 
 const CommitRow = memo(function CommitRow(props: CommitRowProps) {
-  const { row, top, graph, shown, width, selected, emphasis, marked, matched, folded, mark, badges, focused, onSelect, onFocusRef, onBadgeMenu } = props;
+  const { row, position, size, top, graph, shown, width, selected, emphasis, marked, matched, folded, mark, badges, focused } = props;
+  const { onSelect, onFocusRef, onBadgeMenu, uncommittedLane } = props;
   const { model } = graph;
   const { view, lines } = shown;
   const modelRow = view.rows[row]!;
@@ -150,8 +248,8 @@ const CommitRow = memo(function CommitRow(props: CommitRowProps) {
       role="option"
       id={`commit-${row}`}
       aria-selected={selected}
-      aria-posinset={row + 1}
-      aria-setsize={view.dag.count}
+      aria-posinset={position}
+      aria-setsize={size}
       data-row={row}
       data-sha={commit.sha}
       data-dim={lit ? undefined : 'true'}
@@ -184,6 +282,7 @@ const CommitRow = memo(function CommitRow(props: CommitRowProps) {
         head={modelRow === model.headRow}
         boundary={commit.boundary === true}
         mark={mark}
+        uncommittedLane={uncommittedLane}
       />
       <div className={cx('flex min-w-0 flex-1 items-center gap-1.5 pr-3 transition-opacity', !lit && 'opacity-35')}>
         {badges && <RefBadges badges={badges} focused={focused} onFocus={onFocusRef} onMenu={onBadgeMenu} />}

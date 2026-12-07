@@ -17,6 +17,11 @@ describe('history search params', () => {
     expect(roundTrip({ sel: '1234567' })).toEqual({ sel: '1234567' });
   });
 
+  it('reads the "Uncommitted changes" row and its open file’s group', () => {
+    expect(roundTrip({ uncommitted: true, area: 'unstaged', file: 'src/a.ts' })).toEqual({ uncommitted: true, area: 'unstaged', file: 'src/a.ts' });
+    expect(validateHistorySearch({ uncommitted: 'yes', area: 'stash' })).toEqual({});
+  });
+
   it('drops values it does not understand', () => {
     expect(validateHistorySearch({ sel: 'HEAD', order: 'random', parent: '1', ws: 'yes', file: '' })).toEqual({});
     expect(validateHistorySearch({ parent: '65' })).toEqual({});

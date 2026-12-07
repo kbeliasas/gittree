@@ -1,10 +1,13 @@
-import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, Outlet } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
 import { GitMissing, RepoMissing } from '../../components/Screens.tsx';
+import { numberFormat, plural } from '../../lib/format.ts';
 import { useOutage } from '../../lib/outage.ts';
-import { healthQuery, repoInfoQuery } from '../../lib/queries.ts';
+import { changesQuery, healthQuery, repoInfoQuery } from '../../lib/queries.ts';
+import { useReadOnFocus } from '../changes/refresh.ts';
+import { changeBreakdown, changedFileCount } from '../changes/selection.ts';
 import { PaletteButton } from '../palette/PaletteButton.tsx';
 import { markOpened } from '../repos/repos.ts';
 import { RepoSwitcher } from '../repos/RepoSwitcher.tsx';
@@ -16,6 +19,8 @@ import { StaleBanner } from './StaleBanner.tsx';
 const route = getRouteApi('/r/$repoId');
 
 const NAV_LINK = 'block rounded px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900';
+/** A nav item with a count at its right end. */
+const NAV_LINK_COUNTED = 'flex items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900';
 const NAV_ACTIVE = { className: 'bg-zinc-100 font-medium dark:bg-zinc-900', 'aria-current': 'page' } as const;
 
 /** Header (repository switcher, Fetch and Refresh), the "history changed" banner, view navigation and the active view. */
@@ -27,6 +32,8 @@ export function RepoLayout() {
   const flags = [repo.bare && 'bare', repo.shallow && 'shallow clone'].filter(Boolean).join(' · ');
   // A running fetch reloads the history itself when it ends.
   useSnapshotWatch(repoId, useFetchState(repoId).status === 'running');
+  // The nav count, History's "Uncommitted changes" row and the Changes view follow the working tree.
+  useReadOnFocus(repoId, !repo.bare);
   // Opening a repository's page puts it first in Recent.
   useEffect(() => {
     markOpened(client, repoId).catch(() => {});
@@ -68,8 +75,9 @@ export function RepoLayout() {
               </Link>
             </li>
             <li>
-              <Link to="/r/$repoId/changes" params={{ repoId }} className={NAV_LINK} activeProps={NAV_ACTIVE}>
+              <Link to="/r/$repoId/changes" params={{ repoId }} className={NAV_LINK_COUNTED} activeProps={NAV_ACTIVE}>
                 Changes
+                {!repo.bare && <ChangeCount repoId={repoId} />}
               </Link>
             </li>
             <li>
@@ -99,5 +107,23 @@ export function RepoLayout() {
         </main>
       </div>
     </div>
+  );
+}
+
+/** PLAN §8: how many files have something uncommitted, next to Changes in the nav; nothing when none do. */
+function ChangeCount({ repoId }: { repoId: string }) {
+  const { data } = useQuery(changesQuery(repoId));
+  const count = data ? changedFileCount(data) : 0;
+  if (!data || count === 0) return null;
+  return (
+    <span
+      className="shrink-0 rounded-full bg-zinc-200 px-1.5 text-[11px] leading-4 font-medium text-zinc-700 tabular-nums dark:bg-zinc-800 dark:text-zinc-300"
+      title={`${plural(count, 'changed file')}: ${changeBreakdown(data)}`}
+      data-change-count={count}
+    >
+      <span className="sr-only">, </span>
+      {numberFormat.format(count)}
+      <span className="sr-only"> {count === 1 ? 'changed file' : 'changed files'}</span>
+    </span>
   );
 }

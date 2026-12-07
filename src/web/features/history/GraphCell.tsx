@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { SEG_IN, SEG_OUT, type Layout } from '../../graph/layout.ts';
+import { SEG_IN, SEG_OUT, SEG_PASS, type Layout } from '../../graph/layout.ts';
 import type { Lines } from '../../graph/lines.ts';
 import { isSegmentLit, type Emphasis } from './state.ts';
 
@@ -12,6 +12,8 @@ const PAD = 6;
 const MID = ROW_HEIGHT / 2;
 const CORNER = 5;
 const NODE_RADIUS = 4;
+/** HEAD's ring around its node. */
+const HEAD_RING = NODE_RADIUS + 3.5;
 const DIMMED = 0.18;
 
 export function graphWidth(lanes: number): number {
@@ -48,10 +50,12 @@ interface GraphCellProps {
   head: boolean;
   boundary: boolean;
   mark: 'fork' | 'merge' | undefined;
+  /** HEAD's row under the "Uncommitted changes" row: the lane of that row's dashed line into this node. */
+  uncommittedLane?: number;
 }
 
 /** The graph column of one row: its own segments and its commit's node. */
-export function GraphCell({ row, count, layout, lines, width, emphasis, merge, head, boundary, mark }: GraphCellProps) {
+export function GraphCell({ row, count, layout, lines, width, emphasis, merge, head, boundary, mark, uncommittedLane }: GraphCellProps) {
   const dim: ReactNode[] = [];
   const lit: ReactNode[] = [];
   for (let s = layout.segStart[row]!; s < layout.segStart[row + 1]!; s++) {
@@ -79,10 +83,19 @@ export function GraphCell({ row, count, layout, lines, width, emphasis, merge, h
         {lit}
       </g>
       <g opacity={nodeOn ? undefined : DIMMED} data-node={row}>
+        {uncommittedLane !== undefined && (
+          <path
+            d={uncommittedLane === layout.lane[row] ? `M${cx} 0V${MID - HEAD_RING}` : segmentPath(SEG_IN, uncommittedLane, layout.lane[row]!)}
+            fill="none"
+            stroke={nodeColor}
+            strokeWidth={2}
+            strokeDasharray="2 3"
+          />
+        )}
         {boundary && (
           <path d={`M${cx} ${MID + NODE_RADIUS}V${ROW_HEIGHT}`} stroke={nodeColor} strokeWidth={2} strokeDasharray="2 3" />
         )}
-        {head && <circle cx={cx} cy={MID} r={NODE_RADIUS + 3.5} fill="none" stroke={nodeColor} strokeWidth={1.5} />}
+        {head && <circle cx={cx} cy={MID} r={HEAD_RING} fill="none" stroke={nodeColor} strokeWidth={1.5} />}
         {mark && (
           <circle cx={cx} cy={MID} r={NODE_RADIUS + 3.5} fill="none" stroke="currentColor" strokeWidth={1.5} strokeDasharray="4 3" />
         )}
@@ -94,6 +107,55 @@ export function GraphCell({ row, count, layout, lines, width, emphasis, merge, h
           stroke={merge ? nodeColor : 'var(--row-bg)'}
           strokeWidth={merge ? 2 : 1.5}
         />
+      </g>
+    </svg>
+  );
+}
+
+interface UncommittedCellProps {
+  /** HEAD's view row, right below. */
+  row: number;
+  count: number;
+  layout: Layout;
+  lines: Lines;
+  width: number;
+  emphasis: Emphasis | null;
+  /** Where its node goes (uncommittedLane()). */
+  lane: number;
+}
+
+/**
+ * The graph column of History's "Uncommitted changes" row: the lines on their way into HEAD's row
+ * pass through, and a dashed node is joined to HEAD's below by a dashed line. It dims with HEAD's.
+ */
+export function UncommittedCell({ row, count, layout, lines, width, emphasis, lane }: UncommittedCellProps) {
+  const dim: ReactNode[] = [];
+  const lit: ReactNode[] = [];
+  for (let s = layout.segStart[row]!; s < layout.segStart[row + 1]!; s++) {
+    if (layout.segKind[s] === SEG_OUT) continue; // starts at HEAD's node, below this row
+    const on = emphasis === null || isSegmentLit(emphasis, layout, s, count);
+    const color = lines.list[layout.segLine[s]!]?.color ?? 0;
+    (on ? lit : dim).push(
+      <path
+        key={s}
+        d={segmentPath(SEG_PASS, layout.segFrom[s]!, layout.segFrom[s]!)}
+        stroke={`var(--lane-${color})`}
+        opacity={on ? undefined : DIMMED}
+      />,
+    );
+  }
+  const nodeColor = `var(--lane-${lines.list[lines.owner[row]!]?.color ?? 0})`;
+  const nodeOn = emphasis === null || (emphasis.kind === 'line' ? lines.owner[row] === emphasis.line : emphasis.rows[row] === 1);
+  const cx = laneX(lane);
+  return (
+    <svg width={width} height={ROW_HEIGHT} className="shrink-0 overflow-hidden" aria-hidden="true">
+      <g fill="none" strokeWidth={2}>
+        {dim}
+        {lit}
+      </g>
+      <g opacity={nodeOn ? undefined : DIMMED} data-node="uncommitted">
+        <path d={`M${cx} ${MID + NODE_RADIUS}V${ROW_HEIGHT}`} fill="none" stroke={nodeColor} strokeWidth={2} strokeDasharray="2 3" />
+        <circle cx={cx} cy={MID} r={NODE_RADIUS} fill="var(--row-bg)" stroke={nodeColor} strokeWidth={1.5} strokeDasharray="2.5 1.5" />
       </g>
     </svg>
   );

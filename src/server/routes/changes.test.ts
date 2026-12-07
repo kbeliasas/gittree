@@ -3,9 +3,9 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
-import { fixtureGit } from '../../../test/fixtures/build.ts';
+import { DAY, fixtureGit, HOUR, T0 } from '../../../test/fixtures/build.ts';
 import { HOST, json, makeTestApp, signIn, type TestApp } from '../../../test/helpers/app.ts';
-import { ChangesPayload, FileDiff, MAX_UNTRACKED_BYTES, type ApiErrorBody, type WorkingFile } from '../../shared/api.ts';
+import { ChangesPayload, CommitDetails, FileDiff, MAX_UNTRACKED_BYTES, StashesPayload, type ApiErrorBody, type WorkingFile } from '../../shared/api.ts';
 import { readChanges } from '../changes/changes.ts';
 import { resolveRepo } from '../repos/repo.ts';
 
@@ -354,3 +354,58 @@ describe('GET /api/repos/:id/changes/diff', () => {
     }
   });
 });
+
+describe('GET /api/repos/:id/stashes', () => {
+  const stashes = async (dir: string) => {
+    const response = await get(dir, 'stashes');
+    expect(response.statusCode, response.body).toBe(200);
+    return StashesPayload.parse(json(response)).stashes;
+  };
+  const { shas } = repos.changes;
+
+  it('lists the stashes newest first, with the commit each was made on and its untracked files', async () => {
+    const untracked = git(repos.changes.dir, 'rev-parse', `${shas['stash-wip']}^3`);
+    expect(await stashes(repos.changes.dir)).toEqual([
+      {
+        index: 0,
+        sha: shas['stash-wip'],
+        base: shas.head,
+        untracked,
+        branch: 'main',
+        message: 'Tune the util constants',
+        subject: `WIP on main: ${shas.head!.slice(0, 7)} Tune the util constants`,
+        time: T0 + DAY + 5 * HOUR,
+      },
+      {
+        index: 1,
+        sha: shas['stash-cache'],
+        base: shas.root,
+        untracked: null,
+        branch: 'feature/cache',
+        message: 'Try a cache',
+        subject: 'On feature/cache: Try a cache',
+        time: T0 + DAY + 2 * HOUR,
+      },
+    ]);
+  });
+
+  it('lists none where there are none: no commits yet, a bare repository', async () => {
+    expect(await stashes(repos.detached.dir)).toEqual([]);
+    expect(await stashes(repos.empty.dir)).toEqual([]);
+    expect(await stashes(repos.partialBare.dir)).toEqual([]);
+  });
+
+  it('serves a stash’s changes through the commit endpoints, as git stash show lists them', async () => {
+    const files = async (sha: string) => {
+      const response = await get(repos.changes.dir, `commits/${sha}`);
+      expect(response.statusCode, response.body).toBe(200);
+      return CommitDetails.parse(json(response)).compare?.files.map(({ path, status, additions, deletions }) => `${status} ${path} +${additions} -${deletions}`);
+    };
+    // Its first parent is the commit it was made on: staged and unstaged changes together.
+    expect(await files(shas['stash-wip']!)).toEqual(['modified README.md +1 -1', 'modified src/app.ts +1 -1']);
+    expect(await files(shas['stash-cache']!)).toEqual(['added src/cache.ts +1 -0', 'modified src/util.ts +1 -0']);
+    // The untracked files, a commit of their own with no parent.
+    expect(await files(git(repos.changes.dir, 'rev-parse', `${shas['stash-wip']}^3`))).toEqual(['added notes/scratch.md +3 -0']);
+  });
+});
+

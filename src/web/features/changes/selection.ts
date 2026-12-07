@@ -1,5 +1,5 @@
-import type { ChangeArea, ChangesPayload, ConflictKind, WorkingFile, WorkOperation } from '../../../shared/api.ts';
-import { plural } from '../../lib/format.ts';
+import type { ChangeArea, ChangedFile, ChangesPayload, ConflictKind, Stash, WorkingFile, WorkOperation } from '../../../shared/api.ts';
+import { numberFormat, plural } from '../../lib/format.ts';
 
 /** The groups in the order git status lists them. */
 export const AREAS: readonly ChangeArea[] = ['conflicts', 'staged', 'unstaged', 'untracked'];
@@ -24,6 +24,81 @@ export const CONFLICT_LABELS: Readonly<Record<ConflictKind, string>> = {
 export interface Selected {
   area: ChangeArea;
   file: WorkingFile;
+}
+
+/** The open stash's two lists: its changes against the commit it was made on, and the untracked files it saved. */
+export type StashPart = 'stash' | 'stash-untracked';
+export const STASH_PARTS: readonly StashPart[] = ['stash', 'stash-untracked'];
+/** Where a file of the Changes view is: a working-tree group or a part of the open stash. */
+export type Where = ChangeArea | StashPart;
+
+export function isStashPart(where: Where | undefined): where is StashPart {
+  return where === 'stash' || where === 'stash-untracked';
+}
+
+/** A file of the open stash. */
+export interface StashSelected {
+  area: StashPart;
+  file: ChangedFile;
+  stash: Stash;
+}
+
+/** A stash's files, as `git stash show --include-untracked` lists them. */
+export interface StashFiles {
+  /** Its changes to tracked files, staged and unstaged together, against the commit it was made on. */
+  stash: readonly ChangedFile[];
+  /** The untracked files it saved (stashed with -u). */
+  'stash-untracked': readonly ChangedFile[];
+}
+
+/** The stash file the URL names, in its part or the other; else the stash's first file. Null for a stash without files. */
+export function pickStashFile(files: StashFiles, part: StashPart | undefined, path: string | undefined): { area: StashPart; file: ChangedFile } | null {
+  if (path !== undefined) {
+    for (const where of part ? [part, ...STASH_PARTS.filter((p) => p !== part)] : STASH_PARTS) {
+      const file = files[where].find((f) => f.path === path);
+      if (file) return { area: where, file };
+    }
+  }
+  for (const where of STASH_PARTS) {
+    const file = files[where][0];
+    if (file) return { area: where, file };
+  }
+  return null;
+}
+
+/** What the stash list shows for a stash: git's description without the base commit's hash ("WIP on main: Fix the build"). */
+export function stashLabel(stash: Stash): string {
+  if (!stash.subject.startsWith('WIP on ') || stash.message === stash.subject) return stash.subject;
+  return `WIP on ${stash.branch ?? '(no branch)'}: ${stash.message}`;
+}
+
+/**
+ * The path whose history (up to the stash's base commit) a stash file's History button opens: where
+ * a renamed file came from; null for files the base commit doesn't have (added, untracked).
+ */
+export function stashHistoryPath(area: StashPart, file: ChangedFile): string | null {
+  if (area === 'stash-untracked' || file.status === 'added' || file.status === 'copied') return null;
+  return file.status === 'renamed' ? (file.oldPath ?? null) : file.path;
+}
+
+/**
+ * PLAN §8 nav count: every path with something uncommitted, once (a file staged and then edited
+ * again is one), untracked files included, listed or not.
+ */
+export function changedFileCount(payload: ChangesPayload): number {
+  const paths = new Set<string>();
+  for (const area of AREAS) for (const file of payload[area]) paths.add(file.path);
+  return paths.size + Math.max(0, payload.untrackedTotal - payload.untracked.length);
+}
+
+/** "1 conflict, 2 staged, 3 unstaged, 4 untracked": the groups that have files. */
+export function changeBreakdown(payload: ChangesPayload): string {
+  const parts: string[] = [];
+  if (payload.conflicts.length > 0) parts.push(plural(payload.conflicts.length, 'conflict'));
+  if (payload.staged.length > 0) parts.push(`${numberFormat.format(payload.staged.length)} staged`);
+  if (payload.unstaged.length > 0) parts.push(`${numberFormat.format(payload.unstaged.length)} unstaged`);
+  if (payload.untrackedTotal > 0) parts.push(`${numberFormat.format(payload.untrackedTotal)} untracked`);
+  return parts.join(', ');
 }
 
 /** Every listed file, group by group: what j and k step through. */
