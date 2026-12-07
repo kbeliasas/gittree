@@ -991,12 +991,14 @@ Before the first `pnpm test:e2e`, `pnpm bench` or `pnpm screenshots`, install Pl
 `pnpm exec playwright install chromium`. The last two build gittree into `.bench/build`, so `dist/` stays as it is.
 
 `pnpm test:e2e` builds into `dist/`, which replaces the files under a gittree that's still running from it (your
-own, if `gittree` links to this checkout). To leave `dist/` alone, build somewhere else and point the specs there:
+own, if `gittree` links to this checkout). To leave `dist/` alone, build into another folder inside the checkout,
+such as the gitignored `.bench/e2e`, and point the specs there (the built server loads its packages from the
+checkout's `node_modules`, so a build in `/tmp` doesn't start; Vite needs an absolute `--outDir`):
 
 ```bash
-pnpm exec vite build --outDir /tmp/gittree-e2e/dist/web --emptyOutDir
-pnpm exec tsdown --out-dir /tmp/gittree-e2e/dist/server
-GITTREE_E2E_CLI=/tmp/gittree-e2e/dist/server/cli.js pnpm exec playwright test
+pnpm exec vite build --outDir "$PWD/.bench/e2e/dist/web" --emptyOutDir
+pnpm exec tsdown --out-dir "$PWD/.bench/e2e/dist/server"
+GITTREE_E2E_CLI="$PWD/.bench/e2e/dist/server/cli.js" pnpm exec playwright test
 ```
 
 `test/e2e/contrast.spec.ts` checks every view's colour contrast in the light and the dark theme (axe's WCAG AA
