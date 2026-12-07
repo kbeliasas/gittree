@@ -45,6 +45,15 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    // Uncommitted changes in every group, next to a staged rename's diff.
+    name: 'changes',
+    async open(page, at, fixtures) {
+      await at(`${repo(fixtures, 'changes')}/changes?area=staged&file=src%2Frenamed.ts`);
+      await page.getByRole('navigation', { name: 'Changed files' }).getByRole('region', { name: 'Untracked', exact: true }).waitFor();
+      await page.getByRole('region', { name: 'Diff' }).locator('[data-highlighted="typescript"]').waitFor();
+    },
+  },
+  {
     // Branch statuses, and a branch's details with its "maybe merged" check done.
     name: 'branches',
     async open(page, at, fixtures) {

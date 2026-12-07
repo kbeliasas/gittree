@@ -12,8 +12,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 > search, graph views, commit details and diffs; stale, merged and gone branches; a file's or folder's history,
 > blame and line history; contributors, activity, file hotspots and merge habits) work, and so do Fetch, Settings,
 > switching between repositories, the Cmd+K palette, dark mode and pages that say what's wrong, within the
-> [performance budget](#performance) on a repository of 10,000 commits. The [roadmap](#roadmap) says what v1
-> leaves out.
+> [performance budget](#performance) on a repository of 10,000 commits. Since 1.0.0, the Changes view shows what
+> isn't committed yet. The [roadmap](#roadmap) says what v1 leaves out and what comes next.
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -130,6 +130,31 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   **conflict resolutions** (`git diff --cc`), only the lines that differ from every parent.
 - Binary files show their sizes; mode changes, symlinks and submodules are labeled; diffs with more than 2,000
   changed lines wait for a click on **Load diff**.
+
+### Uncommitted changes
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/changes-dark.png">
+  <img alt="gittree's Changes view: a branch one commit ahead of its upstream, its uncommitted files grouped as staged, unstaged and untracked, and the diff of a staged rename" src="docs/screenshots/changes-light.png">
+</picture>
+
+- **What haven't I committed yet?** The Changes view lists the working tree's uncommitted files the way
+  `git status` groups them: **Conflicts** while a merge, rebase, cherry-pick or revert waits for you, **Staged**
+  (what a commit would take), **Unstaged** (edits you haven't staged) and **Untracked** (new files; ignored ones
+  never show). A file you staged and then edited again is in Staged and in Unstaged, each with its own diff.
+- Each file's diff opens in the same viewer as a commit's: split or unified, the whole file as context, Ignore
+  whitespace. A staged rename says where it came from and how similar the two versions are; binary files, mode
+  changes, symlinks and empty files are labeled. A conflicted file shows its kind (both modified, deleted by them,
+  …) and git's combined diff, conflict markers included.
+- Above the files: the branch and its commit, how far it is ahead of or behind its upstream (as of the last
+  fetch), and what git is in the middle of: a merge (with the commit it merges), a rebase (its step, such as 3 of
+  5, and the commit it stopped at), a cherry-pick, a revert, `git am` or a bisect. Commits link to History, and a
+  file's **History** lists its commits in the Files view (a staged rename's under its old name).
+- Untracked files are read from disk, up to 4 MiB each (a bigger one is listed without its lines); the list
+  shows the first 5,000, and another repository inside the working tree shows as one folder.
+- Read again whenever you come back to the tab or window, and on **Refresh**, so edits made in your editor or a
+  terminal show up; no polling, no file watching. Reading leaves the repository as it was, git's index included
+  (see [Safety and security](#safety-and-security)).
 
 ### File history & blame
 
@@ -252,7 +277,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   hint (see [Troubleshooting](#troubleshooting)). A fetch that runs longer than 60 seconds is stopped.
 - Work you do in a terminal or an IDE shows up too: when you come back to the tab after branches, tags or HEAD
   moved, a banner offers to reload the history, and **Refresh** checks and reloads at once. Your selection,
-  search and view stay.
+  search and view stay. The Changes view reads the working tree again each time you come back, and on
+  **Refresh**.
 
 ### Repositories and settings
 
@@ -273,7 +299,7 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 - **⌘K** (Ctrl+K on Linux and Windows), or **Go to…** in the header, opens the palette. Type to go to a
   repository, a branch or tag, a commit (by hash or by words of its subject) or a file, or to run an action:
   Fetch, Reload, Date/Topo order, First-parent, Topology only, Branches… (the graph's branch picker), the
-  Branches and Stats views, and Settings. A branch or tag selects
+  Changes, Branches and Stats views, and Settings. A branch or tag selects
   the commit it points at; Shift+Enter focuses the branch instead. A file opens its history in the Files view;
   Shift+Enter searches the history with `path:` instead. With nothing typed, the palette lists what you picked
   recently in this repository.
@@ -390,10 +416,10 @@ does your split/unified choice, which browsers store per port.
 
 ### The History view
 
-The left column lists the views: **History**, **Branches**, **Files**, **Stats** and **Settings**. The header
-shows **gittree** (a link to the home page), the repository (click its name to switch), the checked-out branch and
-flags such as *shallow clone*; on the right, **Go to…** (the palette, ⌘K), when the repository was last fetched,
-**Fetch**, **Refresh**, and the versions of gittree and git.
+The left column lists the views: **History**, **Changes**, **Branches**, **Files**, **Stats** and **Settings**.
+The header shows **gittree** (a link to the home page), the repository (click its name to switch), the checked-out
+branch and flags such as *shallow clone*; on the right, **Go to…** (the palette, ⌘K), when the repository was last
+fetched, **Fetch**, **Refresh**, and the versions of gittree and git.
 
 1. **Read the topology.** Hover commits to follow their branch lines, and hold Alt/⌥ to see a commit's
    ancestors. Switch between **Date** and **Topo** order in the toolbar.
@@ -419,6 +445,18 @@ flags such as *shallow clone*; on the right, **Go to…** (the palette, ⌘K), w
 11. **Follow a file.** Hover a changed file and click **History**, press ⌘P and type its name, or browse to it in
     the **Files** view's tree: the Files view lists its commits, and blame shows who last changed each line.
     Click a commit in the blame for its change.
+
+### The Changes view
+
+**Changes** in the left column lists what you haven't committed, in up to four groups: **Conflicts**, **Staged**,
+**Unstaged** and **Untracked**, each file with its `+`/`−` lines (a conflict with its kind). Click a file, or step
+through all of them with j/k, for its diff on the right; above it, the header says what the diff compares (Staged:
+the index against HEAD; Unstaged: the working tree against the index). The diff is split or unified as in History
+(a conflict only unified), **Ignore whitespace** is next to it, and **History** lists the file's commits in the
+Files view. A file in Staged and in Unstaged has a diff in each: what you staged, and what you changed since.
+Above the groups are the branch, its commit (click it to select it in History), where it stands against its
+upstream, what git is in the middle of, and when the working tree was read: gittree reads it again when you come
+back to the tab and when you press **Refresh**.
 
 ### The Branches view
 
@@ -481,7 +519,15 @@ link works for the repositories gittree lists: recent ones and those in your sca
 | `fp=1` | First-parent |
 | `topology=1` | Topology only |
 
-The Branches view (`/r/<repo-id>/branches`) has its own:
+The Changes view (`/r/<repo-id>/changes`) has its own:
+
+| Parameter | Meaning |
+|---|---|
+| `file` | Path of the file whose diff is open. Default, and when that file has no change left: the first file listed |
+| `area` | Its group: `conflicts`, `staged`, `unstaged` or `untracked` (a file can be both staged and unstaged) |
+| `ws=1` | Ignore whitespace in the diff |
+
+The Branches view (`/r/<repo-id>/branches`):
 
 | Parameter | Meaning |
 |---|---|
@@ -564,6 +610,12 @@ In the palette:
 | <kbd>Enter</kbd> | Go there, or run the action; on a file or folder: open its history |
 | <kbd>Shift</kbd> <kbd>Enter</kbd> | On a branch: focus it instead of only selecting its commit. On a file or folder: search History with `path:` |
 | <kbd>Esc</kbd> | Close the palette |
+
+In the Changes view:
+
+| Key | Action |
+|---|---|
+| <kbd>j</kbd> <kbd>k</kbd> | Next / previous file, through all the groups |
 
 In the Files view:
 
@@ -651,9 +703,10 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click **↓ 20**, **↑ 20** or **⋯ N unchanged lines** in a diff | Unfold the context around a change |
 | Click **Fetch** in the header | Fetch every remote; **Stop** ends it |
 | Click a branch or tag in the fetch result | Select the commit it points at now |
-| Click **Refresh**, or **Reload** in the "History changed" banner | Load branches, tags and HEAD again after work elsewhere |
+| Click **Refresh**, or **Reload** in the "History changed" banner | Load branches, tags and HEAD again after work elsewhere; in the Changes view, read the working tree again |
 | Click the repository's name in the header | Switch to a recent or scanned repository, or open one by its path |
 | Click **Go to…** in the header | Open the palette |
+| Click a commit above the Changes view's files | Select it in History: HEAD, the commit being merged, picked or reverted, or a rebase's base and the commit it stopped at |
 | Click a branch's name in the Branches view | Focus it in History |
 | Click a column header in the Branches view | Sort by that column; click again to reverse |
 | Tick a branch's box in the Branches view (the header's box: every branch shown) | Pick it, for one set of delete commands |
@@ -707,15 +760,20 @@ gittree is designed to be safe to point at any repository on your machine.
 **It only reads.**
 
 - git runs through a fixed allowlist of read-only commands (`log`, `diff-tree`, `rev-parse`, `for-each-ref`,
-  `cat-file`, `blame`, `cherry`, `patch-id`, …). Arguments are passed as arrays, never through a shell, and refs and paths that come from the
-  browser are fenced off behind `--end-of-options` and `--` (blame takes only a full commit hash, since
-  `--end-of-options` would hide its `--`; line history's path goes inside `-L` and is checked like the others).
+  `cat-file`, `blame`, `cherry`, `patch-id`, `status`, …). Arguments are passed as arrays, never through a shell,
+  and refs and paths that come from the browser are fenced off behind `--end-of-options` and `--` (blame takes
+  only a full commit hash, since `--end-of-options` would hide its `--`; line history's path goes inside `-L` and
+  is checked like the others).
 - It never takes git's optional locks (`GIT_OPTIONAL_LOCKS=0`), so it doesn't compete with your IDE for
-  `index.lock`. Terminal prompts are off, external diff tools and textconv filters never run, and variables such
-  as `GIT_DIR` in your shell can't redirect it.
+  `index.lock`, and it never refreshes the index (`diff.autoRefreshIndex=false`): where `git status` or `git diff`
+  in a terminal may rewrite `.git/index`, the Changes view leaves it as it is. Terminal prompts are off, external
+  diff tools and textconv filters never run, and variables such as `GIT_DIR` in your shell can't redirect it.
 - Blame reads the file as of the commit it blames, never your working-tree copy (`--contents`). The revisions
   your `blame.ignoreRevsFile` setting lists don't apply (git still opens that file; see
   [Troubleshooting](#troubleshooting)): gittree uses `.git-blame-ignore-revs` from that commit instead.
+- The Changes view reads untracked files from disk only when `git status` lists them, and only inside the working
+  tree; a symlink shows where it points and is never followed. Comparing the working tree runs the repository's
+  clean filters (git-lfs's, for example), as any `git status` does.
 - In a partial clone (for example `git clone --filter=blob:none`), git would download missing file contents
   whenever a command needs them. gittree turns that off (`GIT_NO_LAZY_FETCH=1`): where contents aren't stored
   locally, a commit's file list and a file's history have no line counts or renames, diffs, blame and line history
@@ -724,7 +782,8 @@ gittree is designed to be safe to point at any repository on your machine.
   git ignores the setting and may still download them. In a bare partial clone, `.mailmap` may not be applied.
 - A test calls every endpoint except Fetch on every fixture repository (sign-in and saving Settings never touch
   one), partial clones included with git 2.44 or newer, and checks that no file in them changed: refs, index,
-  working tree and object store stay byte-for-byte the same.
+  working tree and object store stay byte-for-byte the same. Some working-tree files get new timestamps first, so
+  a git command that refreshed the index would be caught.
 - gittree's own files live in its settings and cache folders (see [Configuration](#configuration)). Scanning the scan roots
   and suggesting folders while you type a path read folder names only.
 - The one exception is the **Fetch** button: `git fetch --all --prune`, which updates remote-tracking branches,
@@ -968,6 +1027,8 @@ tests and handy for trying things out. `pnpm fixtures` builds them into `test/fi
 | `blame` | A file changed by four people over 200 days: a rename, a merge, a function moved in from another file, one moved within it, and a reindent listed in `.git-blame-ignore-revs` |
 | `stats` | Five months of commits by four people (one under a second name, joined by `.mailmap`), with lockfile and `dist/` changes, a binary file, a rename, merges, a squash commit and an unmerged branch |
 | `sha256` | The `stats` history again in a SHA-256 repository (64-character hashes), plus a branch whose `.git-blame-ignore-revs` lists one |
+| `changes` | Uncommitted changes in every group: staged (an edit, a new file, a deletion, a rename with an edit), unstaged (an edit, a deletion, a mode change, a binary file), a file staged and then edited again, untracked text, empty, binary and symlink files; `main` one commit ahead of `origin/main` |
+| `merging` | A merge stopped at conflicts of four kinds (both modified, both added, deleted by us, deleted by them), next to a file that merged cleanly |
 
 The fixtures folder also holds a gittree config of its own (Jira base URL `https://jira.example.com`, keys `SHOP`
 and `OPS`). To use it instead of yours:
@@ -984,10 +1045,11 @@ Test runs build their own copy in a temporary folder; `KEEP_FIXTURES=1 pnpm test
 src/
   shared/      zod schemas and API types used by both sides
   server/      CLI (and its hand-off to a running gittree), Fastify app, security guard, git runner and
-               parsers, repository registry (recents, scan roots), settings, stats and their cache, routes
+               parsers, repository registry (recents, scan roots), settings, stats and their cache, the
+               working tree's changes, routes
   web/         React app: graph layout worker, History view, search, commit details, diff viewer, fetch,
-               repository menu and home page, Settings, Cmd+K palette and Cmd+P finder, Branches view, Files
-               view, Stats view and its charts
+               repository menu and home page, Settings, Cmd+K palette and Cmd+P finder, Changes view, Branches
+               view, Files view, Stats view and its charts
 test/
   fixtures/    builder for the fixture repositories
   graph/       lane-layout snapshots of most fixtures in both orders; the Branches view's counts against git's
@@ -1018,6 +1080,13 @@ gittree follows the milestones in [PLAN.md](PLAN.md); v1.0.0 completes them:
 | ✅ | M6 File history & blame | The Files view: a file tree with a filter and a ⌘P finder, a file's history across renames with each commit's change to it, a folder's history, Show in History; blame tinted by age, a commit's change from its lines, blame before a change, `.git-blame-ignore-revs`, whitespace and moved lines; line history, find in file, links to the hosting service with line anchors |
 | ✅ | M7 Stats | The Stats view: contributors over time (everyone and each person, commits or lines), an activity calendar and punch card, file hotspots with their owners (a list or a folder tree), branch and merge habits (merges, squash merges, direct commits; how long branches lived), links into History, excluded paths in Settings |
 | ✅ | M8 Polish | Dark mode with WCAG AA contrast in both themes; pages that say what's wrong (an empty repository, a shallow clone, git that can't run, a moved repository, gittree stopped); a repeatable check against the performance budget (`pnpm bench`) |
+
+After v1.0.0:
+
+| | Feature | What it brings |
+|---|---|---|
+| ✅ | Changes view | Uncommitted work as `git status` groups it (conflicts, staged, unstaged, untracked) with each file's diff, what git is in the middle of, reading again on focus and Refresh |
+| | Changes view extras | An "Uncommitted changes" row above HEAD in History, the number of changed files next to Changes, stashes |
 
 Not planned for v1: write actions other than fetch (checkout, branch, merge, …), comparing two arbitrary
 commits, live refresh when files change, hosting-service APIs, and repositories far beyond 10,000 commits.

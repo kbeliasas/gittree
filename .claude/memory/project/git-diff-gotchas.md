@@ -38,4 +38,4 @@ shifted parsing, empty 200s) rather than with errors.
 - Before changing the commit/diff readers or adding a git command with user paths, re-check the bullet that applies.
 - Fixture `conflicts` covers the `--cc` cases; `files` covers renames, binaries, odd paths.
 
-Related: [[build-and-runtime-gotchas]], [[product-scope]]
+Related: [[changes-git-gotchas]], [[build-and-runtime-gotchas]], [[product-scope]]

@@ -18,6 +18,10 @@ Questions v1 answers:
 - *Who works on what, when, and where is the churn?* → Stats
 - *Who wrote this line, and why?* → File history and blame
 
+Added after v1, at the user's request:
+
+- *What haven't I committed yet?* → Changes view (conflicts, staged, unstaged and untracked files, with their diffs)
+
 ## 2. Decisions
 
 | Topic | Decision | Why |
@@ -56,6 +60,9 @@ for repos over 10k commits.
 6. **Get insights.** Stats view; every bar, cell and tile links to the filtered history behind it.
 7. **Dig into a file.** History across renames plus blame; click a blame chunk to jump to its commit; *Blame before
    this change* walks further back.
+8. **Check uncommitted work** (after v1). The Changes view lists what `git status` would: conflicts while a merge or
+   rebase waits, then staged, unstaged and untracked files; a click shows that file's diff. It reads the working
+   tree again when the window regains focus and on Refresh.
 
 ## 4. Screens
 
@@ -83,6 +90,29 @@ History (home):
 - Hover a row: its branch line stays bright, everything else dims. Alt+hover: all ancestors.
 - Click a ref badge: focus that branch (its own commits highlighted, fork point marked).
 - Click a file: the right panel widens into a full diff view; Esc returns.
+
+Changes (after v1, the user's request): the uncommitted files grouped as `git status` groups them on the left,
+the selected one's diff on the right:
+
+```
+┌──────────────────────────────────┬───────────────────────────────────────────────────────────────────────────┐
+│ main 872ef43 · read just now     │ Unstaged · the working tree against the index   (Split|Unified) [ ] ws    │
+│ 1 commit ahead of origin/main    │ M src/both.ts                               +1 −1  [History] [Copy path]  │
+├──────────────────────────────────┼─────────────────────────────────────┬─────────────────────────────────────┤
+│ Staged 5                         │ 4   export const both4 = 4;         │ 4   export const both4 = 4;         │
+│   D docs/drop.md              −3 │ 5 − export const both5 = 5;         │ 5 + export const both5 = 50;        │
+│   R src/renamed.ts ← old…  +1 −1 │ 6   export const both6 = 6;         │ 6   export const both6 = 6;         │
+│ Unstaged 5                       │                                     │                                     │
+│  [M src/both.ts           +1 −1] │                                     │                                     │
+│   M src/util.ts               +1 │                                     │                                     │
+│ Untracked 6                      │                                     │                                     │
+│   A TODO.md                   +3 │                                     │                                     │
+└──────────────────────────────────┴─────────────────────────────────────┴─────────────────────────────────────┘
+```
+
+- During a merge, rebase, cherry-pick, revert, `git am` or bisect, a note under HEAD says so, and a Conflicts group
+  comes first, each file with its kind (both modified, deleted by them, …).
+- A file staged and then edited again is in Staged and in Unstaged, each with its own diff.
 
 Branches (one row per branch: a local branch with the remote branch it tracks; `vs main` = commits ahead / behind;
 the selected branch on the right):
@@ -151,7 +181,7 @@ Stats (M7):
 ## 5. Architecture
 
 ```
-Browser · React SPA  (History · Branches · Files · Stats · Settings)
+Browser · React SPA  (History · Changes · Branches · Files · Stats · Settings)
   │  URL holds all view state · TanStack Query cache · Web Worker: layout (whole graph, search matches)
   │
   │  HTTP/JSON (+ NDJSON streams for search and fetch) · 127.0.0.1 only · session-token cookie
@@ -168,13 +198,15 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
   rename detection, blame, `.mailmap`, worktrees, SHA-256 repos) and it is already on every machine that has repos.
   JS libraries (isomorphic-git, nodegit) are slower, need native builds, or lack blame and rename detection.
 - **Read-only guard.** The runner only accepts allowlisted subcommands (`log`, `show`, `diff`, `diff-tree`,
-  `rev-parse`, `rev-list`, `for-each-ref`, `ls-tree`, `cat-file`, `blame`, `cherry`, `patch-id`, `symbolic-ref`,
+  `status` (`--porcelain=v2` only), `rev-parse`, `rev-list`, `for-each-ref`, `ls-tree`, `cat-file`, `blame`, `cherry`, `patch-id`, `symbolic-ref`,
   `config --get`, plus `fetch`). Arguments are arrays, never a shell string; user input (refs, paths, patterns)
   goes after `--end-of-options` or `--`. Environment: `GIT_OPTIONAL_LOCKS=0` (never takes `index.lock` while your
   IDE works), `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1` (file names with `*`, `[` or a leading `:` stay
   literal), `GIT_NO_LAZY_FETCH=1` (in a partial clone git never downloads missing objects; what needs them says
-  they aren't stored locally; git 2.44+, older git ignores it), `LC_ALL=C`, `core.quotepath=off`. Diffs run with
-  `--no-ext-diff --no-textconv`.
+  they aren't stored locally; git 2.44+, older git ignores it), `LC_ALL=C`, `core.quotepath=off`,
+  `diff.autoRefreshIndex=false` (`git diff` against the working tree would otherwise rewrite `.git/index` to record
+  new timestamps, `GIT_OPTIONAL_LOCKS=0` or not). Diffs run with `--no-ext-diff --no-textconv`. Comparing the
+  working tree (Changes view) runs the repository's clean filters, git-lfs's say, as any `git status` does.
 - **Localhost safety.** Bind 127.0.0.1 on a random free port. The CLI opens a URL with a one-time token that the
   server swaps for an HttpOnly, SameSite=Strict cookie; every request needs it, the Host header must be
   `127.0.0.1:<port>` or `localhost:<port>` (blocks DNS rebinding), and there is no CORS. Without this, any web page
@@ -188,7 +220,9 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
   "History changed — reload" banner appears. No file watching (live refresh was deselected). Refresh reloads at
   once when something moved (else it says "Up to date"); the banner's Reload keeps the URL, so selection, search
   and view stay, and ✕ hides it until the snapshot changes again. Only ref-dependent queries reload (repository
-  summary, graph, message bodies); commits, diffs and trees are keyed by hash, searches by snapshot.
+  summary, graph, message bodies); commits, diffs and trees are keyed by hash, searches by snapshot. Uncommitted
+  changes change without any ref moving: the Changes view reads them again when it opens, when the window
+  regains focus and on Refresh.
 - **Compact graph payload.** Parents as row indices, authors de-duplicated, numeric timestamps: ~10k commits is
   about 1.5 MB of JSON, a few hundred KB gzipped.
 
@@ -211,6 +245,8 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
 | Line history | `git log -L<start>,<end>:<path> --format=… --max-count=501 <sha>` (the path goes inside `-L`, checked like other paths; git refuses pathspecs next to it). It follows renames itself; merges are listed without a patch |
 | Maybe merged (Branches view) | Branches the base doesn't reach: `git for-each-ref --no-merged=<base> --no-merged=<its twin>` · rebased or cherry-picked: `git cherry <base> <branch>` (copies marked `-`) · squash-merged: `git diff <base>...<branch>` and the base's commits since the fork that touch those files (`git log -p <branch>..<base> -- <files>`) through one `git patch-id --stable` · no changes: `git diff --name-only <base>...<branch>` is empty |
 | Stats input | The ref's commits, merges included: `git log --date-order --date=raw --format=%H%x00%P%x00%aN%x00%aE%x00%ad%x00%s%x00 --stdin` (the ref's commit, or every tip); the files at its tip (with every ref, the default branch's): `git ls-tree -r -z --name-only <tip>`. What each commit other than a merge changed, from the range's oldest up to the tip (the newer ones tell where renames took files), when not cached yet: `git diff-tree --stdin -r -z --root -M --numstat --format=%x01%H` in batches (50 first, then 500, two at once), cached per commit in memory and in `~/.cache/gittree/changes/<repo id>.json`; a partial clone without the contents: `--no-renames --name-only` (no lines), kept in memory only. Merges, the first-parent line and what each merge brought in come from those parents: no more git calls |
+| Uncommitted changes | `git status --porcelain=v2 -z --branch --untracked-files=all --find-renames` · line counts: `git diff --cached -M -z --numstat` (the index against HEAD) and `git diff -z --numstat` (the working tree against the index) · sizes: `git cat-file --batch-check` (HEAD's and the index's blobs) and `lstat` · untracked files: `lstat`, and read from disk to count lines up to 4 MiB each and 32 MiB per request (a NUL in the first 8000 bytes: binary); at most 5,000 listed · what is in progress: files in the worktree's git dir (`MERGE_HEAD`, `MERGE_MSG`, `rebase-merge/`, `rebase-apply/`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_START`) |
+| One uncommitted file's diff | Staged: `git diff --cached -z --raw --no-abbrev [-M] -- [<old path>] <path>`, then `git diff --cached -p -U<n> [-w] [-M] -- …` · unstaged: the file's record from `git status --porcelain=v2 -z --untracked-files=no -- <path>` (`git diff --raw` would list a file that was only touched), then `git diff -p -U<n> [-w] -- <path>` · a conflict: `git diff -p [-w] -- <path>`, a combined diff of ours and theirs against the working tree (none when a side deleted the file) · untracked: listed by `git status … -- <path>`, then read from disk (a symlink: its target) |
 | Fetch | `git fetch --all --prune --progress` (`-c core.askPass=`, see §8) · what changed = `for-each-ref` before vs after · last fetch time = newest mtime of `FETCH_HEAD` (the worktree's, and the main worktree's: `rev-parse --git-path FETCH_HEAD --git-common-dir`) |
 
 Ahead/behind counts, "merged?", "contained in", children and merged-commit lists are computed in the browser's
@@ -235,6 +271,7 @@ complete one):
 | `GET /api/repos/:id/tree?at` · `file-history?path&at` · `blame?path&at&ws&moves&skip` · `line-history?path&at&start&end` | File list (M3, for `path:` suggestions, the finder and the file tree) · what the path is at `at` (file, symlink, submodule, folder or missing) and its commits up to `at`, newest first: each with the file's status, name (old name at renames) and +/−, or for a folder how many files inside changed; merges only where the path differs from every parent; cached by commit and path; `contentsMissing` in a partial clone · the file's lines, porcelain groups (commit, lines, where they are in that commit's version, its file name there, `previous` commit and name, `ignored` / `unblamable`), the commits' author, time and subject, the repository's first commit time (the tint), what `.git-blame-ignore-revs` lists; `binary`; 413 `file_too_large` over 4 MB; cached by commit, path and options · the commits that changed lines `start`–`end` (at most 1,000) of the version at `at`, newest first (at most 500), each with its name, status, where the lines are in its version and its patch of them; cached. 404 `path_not_found`, 400 `not_a_file` (folders, submodules), 400 `bad_range`; partial clones 409 `objects_missing` |
 | `GET /api/repos/:id/branches/checks?base&kind` | "Maybe merged" checks of every branch the base branch (default: the default branch) doesn't reach: per branch and tip, its own commits, how many have copies in the base, whether it changes anything, the squash commit; or `contents_missing` (a partial clone) or `failed`. Cached per snapshot and base |
 | `GET /api/repos/:id/stats?ref&since&until&excl` | NDJSON (like search): `progress` while commits are counted for the first time (done of total), then `done` with the ref's commits in the range (merges left out), each with author (by name after `.mailmap`), author time and UTC offset, and lines and files changed outside the excluded paths; plus the ref's whole history span, the branches and tags to pick from, and what the excluded paths left out; File hotspots (every changed file and folder at the tip with commits, lines, owners and the file's older names; deleted files summed up; at most 20,000 files, the busiest); Branch & merge habits (the first-parent line's commits in the range with how each landed, and its merges with what they brought in). `ref`: a branch or tag, `*` for every ref, the default branch when absent; `since`/`until`: author-date bounds in unix seconds; `excl=0` counts the excluded paths too. 404 `ref_not_found` before streaming. Finished stats are cached per refs snapshot and request |
+| `GET /api/repos/:id/changes` · `GET /api/repos/:id/changes/diff?area&path&old&ws` | HEAD, its upstream (ahead and behind, or gone), what is in progress (merge, rebase with its step, cherry-pick, revert, `git am`, bisect) and the files of each group: conflicts (with their kind), staged, unstaged, untracked (at most 5,000; `untrackedTotal` counts them all), each with status, modes, sizes and +/− · one file's diff in one group (`old`: a staged rename's old path). 404 `file_not_changed` when the file has no such change (any more), 413 `file_too_large` for an untracked file over 4 MiB, 400 `no_working_tree` for a bare repository; partial clones 409 `objects_missing` |
 | `POST /api/repos/:id/fetch` | NDJSON (like search): progress events (remote, phase, percent), then `done` (changed refs, last fetch time) or `error` (git's message, a hint, refs changed before the failure); git stops when the client disconnects. 409 `fetch_running` (one per repository) or `no_remotes` before streaming |
 | `GET` / `PUT /api/settings` · `POST /api/settings/scan-roots {path}` | config.json: scan roots, Jira and staleness thresholds (excluded paths with M7) and the file's revision · Save: validated per field (400 `invalid_settings` with `fields`), 409 `settings_changed` when the file changed since that revision, 409 `config_invalid` when it isn't a JSON object; other keys are kept · add one scan root and scan it |
 | `POST /cli/open {path}` | Only for a second `gittree` (bearer secret from server.json; browser requests refused): opens the path and answers a fresh one-time sign-in link to it |
@@ -556,6 +593,40 @@ months and days are the browser's local time, as History's `after:` / `before:` 
   read on every request; invalid values in a hand-edited file are skipped and listed in Settings. Keys are
   detected without it, and link once a base URL is set.
 
+### Uncommitted changes (Changes view)
+
+The user's request after 1.0.0. Picks: the changed files on the left and one file's diff on the right (not every
+diff stacked on one page); groups as `git status` has them (not one list against HEAD with staged markers, nor a
+toggle); reading again when the view opens, on focus and on Refresh (no polling, no file watching).
+
+- **Groups.** Conflicts (while a merge, rebase, cherry-pick or revert waits; each with its kind: both modified,
+  both added, deleted by us or by them, …), Staged (the index against HEAD), Unstaged (the working tree against the
+  index), Untracked (ignored files are never listed). A file staged and then edited again is in Staged and in
+  Unstaged, each with its own diff.
+- **Diffs** use the commit diff's viewer: split or unified, the whole file as context up to 1 MiB, Ignore whitespace,
+  binary and large-diff notices. A conflict is git's combined diff of ours and theirs against the working tree
+  (unified only); git has none when a side deleted the file, and the view says so. Untracked files show as added,
+  read from disk (at most 4 MiB; a symlink as its target, never followed); another repository inside is one folder.
+- **Header.** HEAD's branch and commit, where it stands against its upstream (as of the last fetch), when the
+  working tree was read, and what git is in the middle of: a merge (its message and commit), a rebase (branch, onto,
+  step n of m, the commit it stopped at), a cherry-pick or revert (the commit), `git am`, a bisect. Commits link to
+  History.
+- **Reading again.** The list and the open diff are read when the view opens, when the window regains focus (at
+  most once a second) and on Refresh. A diff whose contents didn't change keeps its highlighting and scroll; new
+  contents start over.
+- **Selection.** The URL holds the open file (`?area=unstaged&file=src/app.ts&ws=1`). A file that moved to another
+  group (staged since) stays open there; one with no change left gives way to the first file listed. j / k step
+  through every file across the groups. A file's History opens its commits in the Files view, a staged rename's
+  under its old name; files HEAD doesn't have get none.
+- **Read-only.** `git status` runs with `GIT_OPTIONAL_LOCKS=0` and every command with `diff.autoRefreshIndex=false`
+  (§5): nothing writes `.git/index`. Untracked files are read only when `git status` lists them, and only when
+  their folder resolves inside the working tree.
+- **States.** A bare repository: "No working tree". Nothing uncommitted: says so. A partial clone: no counts where
+  contents are missing; diffs answer 409 like commit diffs.
+- **Next** (a second pull request, after this one is merged): an "Uncommitted changes" row above HEAD in History,
+  the changed-file count next to Changes in the nav, and stashes under the changes (`git log -g refs/stash`,
+  nothing applied). Declined: copy as patch.
+
 ### Repos, settings, fetch
 
 - `~/.config/gittree/config.json`: scan roots and Jira (M4), staleness thresholds (M5), excluded paths (M7);
@@ -695,7 +766,10 @@ README's screenshots from the fixtures, both with a build of their own in `.benc
   plus a whitespace-only commit and a GitHub-style `origin` URL (`conflicts`); blobless partial clones of `conflicts`
   and (bare) of `people`; five months of commits by four people with lockfile and `dist/` changes, a binary file, a
   rename, merges, a squash commit and an unmerged branch (`stats`), and the same history with SHA-256 object ids plus
-  a branch whose `.git-blame-ignore-revs` lists a 64-character hash (`sha256`). The fixture root also holds a gittree
+  a branch whose `.git-blame-ignore-revs` lists a 64-character hash (`sha256`); uncommitted changes in every group,
+  a file both staged and unstaged, a staged rename, a mode change, untracked text, empty, binary and symlink files
+  and an upstream one commit behind (`changes`); a merge stopped at conflicts of four kinds next to a cleanly merged
+  file (`merging`). The fixture root also holds a gittree
   config (Jira base URL and keys) that E2E runs and previews use instead of yours.
 - **Unit:** parsers; lane-layout invariants (one commit per cell, edges only between adjacent rows, main stays in
   lane 0) plus a snapshot per fixture; parent rewriting for focus modes; query parser; Jira matcher; stats
@@ -705,12 +779,14 @@ README's screenshots from the fixtures, both with a build of their own in `.benc
   file of every fixture (refs, index, working tree, object store) is byte-identical afterwards, partial clones
   included. `sha256` answers every route like `stats` once ids are replaced by commit labels. The CLI's single
   instance, its messages when git can't run and Ctrl+C with a browser's idle connection open run with real
-  processes, each with its own settings folder.
+  processes, each with its own settings folder. Before the read-only test's snapshot, two tracked files get new
+  timestamps (same contents), so a `git diff` that refreshed the index would fail it.
 - **E2E:** open fixture → hover/click → diff; search dim/hide; branch row → focus; blame → commit; stats
-  click-through; empty, shallow and SHA-256 repositories in every view; gittree stopped or restarted, a repository
-  moved away, git that stops working (M8); colour contrast (axe's WCAG AA rule) over every view, in the light and
-  the dark theme. Specs can run a build outside `dist/` (`GITTREE_E2E_CLI`), so a run doesn't replace the files
-  under a gittree that's still running.
+  click-through; the Changes view's groups, conflicts and reading again on focus (in a copy of `changes`); empty,
+  shallow and SHA-256 repositories in every view; gittree stopped or restarted, a repository moved away, git that
+  stops working (M8); colour contrast (axe's WCAG AA rule) over every view, in the light and the dark theme. Specs
+  can run a build outside `dist/` (`GITTREE_E2E_CLI`), so a run doesn't replace the files under a gittree that's
+  still running.
 - **Performance budget** (a ~10k-commit public repo): graph interactive < 1.5 s after open · 60 fps scrolling ·
   commit details < 150 ms · diff < 300 ms · stats < 10 s cold, ≤ 400 ms warm. Checked by hand with `pnpm bench`, not
   in CI or E2E (timings on a busy machine make a flaky suite): a pinned clone of git-lfs v3.8.1 (9,823 commits, 2,541
@@ -735,6 +811,12 @@ README's screenshots from the fixtures, both with a build of their own in `.benc
 | M6 | File history & blame — **done** | File finder, history across renames, blame with age tint, blame-before-change. Lands as two pull requests in sequence: (1) the Files view: the Cmd+P finder (files and folders of the revision on screen), a file's history across renames with each commit's change to it (merges per parent or conflict resolutions), History buttons in commit file lists and diffs, the palette's files open it, Show in History (`path:` terms for every name), plus the extras folder history and a hosting link to the file — **done**; (2) blame with age tint, blame before this change, `-w`, `-M -C`, `.git-blame-ignore-revs`, plus the extras line history (`git log -L`), line anchors on the hosting link, find in file — **done**; then, the user's request after M6: a file tree beside the history, with a filter — **done** | M |
 | M7 | Stats — **done** | Numstat cache, four stats views, click-through to history. Landed as two pull requests in sequence: (1) the Stats view: filters (range, branch, excluded paths), headline numbers, Contributors over time (everyone and each person, commits or lines, weeks or months), Activity (calendar and punch card), links into History, table views, a palette entry, excluded paths in Settings, the change cache with progress — **done**; (2) File hotspots (a list or a folder tree, renames folded into today's names, existing files only) with each file's and folder's owners (the extra taken), Branch & merge habits (landings per week, branch lifetimes, the longest-lived), Weeks/Months in the filter row — **done** | L |
 | M8 | Polish — **done** | Dark-mode pass, empty/error states (empty repo, shallow, git missing), performance budget, README. Lands as two pull requests in sequence: (1) the dark-mode pass with a colour-contrast check (axe) in E2E for both themes, and the empty and error states (empty, shallow and SHA-256 repositories; git missing, macOS without the Command Line Tools included; a moved or deleted repository; gittree stopped or restarted), plus the extras taken: the stopped and moved-repository screens, a SHA-256 fixture checked in every view, the contrast check — **done**; (2) a repeatable `pnpm bench` against the performance budget (a pinned clone of git-lfs) and a check of the README, plus the extras taken: a slower CPU (`--throttle`), a comparison with the last run, `pnpm screenshots` for the README's light and dark screenshots, version 1.0.0 — **done** | S |
+
+After v1:
+
+| # | Milestone | Delivers | Size |
+|---|---|---|---|
+| — | Changes view | The user's request after 1.0.0. Two pull requests in sequence: (1) the Changes view: conflicts, staged, unstaged and untracked files with their diffs, what is in progress, reading again on focus and Refresh, j / k, a palette entry — **done**; (2) the extras taken: an "Uncommitted changes" row in History, the changed-file count in the nav, stashes | M |
 
 First usable version after **M2**: browse the topology, inspect commits and diffs. M3–M7 can be reordered (for
 example, stats before search).
