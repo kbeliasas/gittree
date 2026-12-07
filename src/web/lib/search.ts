@@ -1,4 +1,4 @@
-import { MAX_PARENTS, type CompareWith, type GraphOrder } from '../../shared/api.ts';
+import { ChangeArea, MAX_PARENTS, type CompareWith, type GraphOrder } from '../../shared/api.ts';
 
 /**
  * PLAN §7: the URL holds the view state — repository, view, selected commit,
@@ -14,8 +14,12 @@ export interface HistorySearch {
   focus?: string;
   /** What the selected commit's changes are compared with: a parent number (≥ 2) or `cc`; the first parent when absent. */
   parent?: Exclude<CompareWith, 1>;
+  /** PLAN §8: the "Uncommitted changes" row above HEAD is selected (instead of `sel`). */
+  uncommitted?: true;
   /** Path of the file whose diff is open; the details panel when absent. */
   file?: string;
+  /** With `uncommitted`: the group of the file whose diff is open (staged, unstaged, …). */
+  area?: ChangeArea;
   /** Ignore whitespace in the diff. */
   ws?: true;
   /** Search query (PLAN §8 syntax). */
@@ -48,7 +52,10 @@ export function validateHistorySearch(search: Record<string, unknown>): HistoryS
   if (typeof search.focus === 'string' && search.focus !== '' && search.focus.length <= 255) result.focus = search.focus;
   const parent = validateParent(search.parent);
   if (parent !== undefined) result.parent = parent;
+  if (search.uncommitted === '1') result.uncommitted = true;
   if (typeof search.file === 'string' && search.file !== '' && search.file.length <= 4096) result.file = search.file;
+  const area = ChangeArea.safeParse(search.area);
+  if (area.success) result.area = area.data;
   if (search.ws === '1') result.ws = true;
   if (typeof search.q === 'string' && search.q.trim() !== '') result.q = search.q.slice(0, MAX_QUERY_LENGTH);
   if (search.matches === 'hide') result.matches = 'hide';

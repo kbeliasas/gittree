@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ChangesPayload, ConflictKind, WorkingFile } from '../../../shared/api.ts';
+import type { ChangedFile, ChangesPayload, ConflictKind, Stash, WorkingFile } from '../../../shared/api.ts';
 import { cleanChangesSearch, validateChangesSearch } from './search.ts';
-import { emptyMessage, historyPath, listed, pick, upstreamText } from './selection.ts';
+import {
+  changeBreakdown,
+  changedFileCount,
+  emptyMessage,
+  historyPath,
+  listed,
+  pick,
+  pickStashFile,
+  stashHistoryPath,
+  stashLabel,
+  upstreamText,
+} from './selection.ts';
 
 const file = (path: string, extra: Partial<WorkingFile> = {}): WorkingFile => ({
   path,
@@ -105,5 +116,75 @@ describe('the Changes view’s URL', () => {
     expect(validateChangesSearch({ area: 'staged', file: 'src/a b.ts', ws: '1' })).toEqual({ area: 'staged', file: 'src/a b.ts', ws: true });
     expect(validateChangesSearch({ area: 'stashes', file: '../outside.txt', ws: 'yes' })).toEqual({});
     expect(cleanChangesSearch({ area: undefined, file: 'a.ts', ws: undefined })).toEqual({ file: 'a.ts' });
+  });
+
+  it('reads the open stash and its parts', () => {
+    const sha = 'c'.repeat(40);
+    expect(validateChangesSearch({ stash: sha, area: 'stash-untracked', file: 'notes.md' })).toEqual({ stash: sha, area: 'stash-untracked', file: 'notes.md' });
+    expect(validateChangesSearch({ stash: 'stash@{0}', area: 'stash' })).toEqual({ area: 'stash' });
+    expect(validateChangesSearch({ stash: sha.slice(0, 12) })).toEqual({});
+    expect(cleanChangesSearch({ stash: sha, area: 'stash', file: undefined })).toEqual({ stash: sha, area: 'stash' });
+  });
+});
+
+describe('changedFileCount', () => {
+  it('counts every changed path once, a file staged and edited again too', () => {
+    const changes = payload({
+      conflicts: [conflict('c.ts', 'both-modified')],
+      staged: [file('a.ts'), file('both.ts')],
+      unstaged: [file('both.ts'), file('b.ts')],
+      untracked: [added('new.txt')],
+    });
+    expect(changedFileCount(changes)).toBe(5);
+    expect(changeBreakdown(changes)).toBe('1 conflict, 2 staged, 2 unstaged, 1 untracked');
+  });
+
+  it('counts the untracked files that aren’t listed', () => {
+    const changes = { ...payload({ untracked: [added('a.txt'), added('b.txt')] }), untrackedTotal: 12_345 };
+    expect(changedFileCount(changes)).toBe(12_345);
+    expect(changeBreakdown(changes)).toBe('12,345 untracked');
+    expect(changedFileCount(payload({}))).toBe(0);
+    expect(changeBreakdown(payload({}))).toBe('');
+  });
+});
+
+describe('stashes', () => {
+  const stash = (extra: Partial<Stash> = {}): Stash => ({
+    index: 0,
+    sha: 'a'.repeat(40),
+    base: 'b'.repeat(40),
+    untracked: null,
+    branch: 'main',
+    message: 'Fix the build',
+    subject: 'WIP on main: bbbbbbb Fix the build',
+    time: 0,
+    ...extra,
+  });
+  const changed = (path: string, extra: Partial<ChangedFile> = {}): ChangedFile => file(path, extra);
+
+  it('labels a stash as git does, without the base commit’s hash', () => {
+    expect(stashLabel(stash())).toBe('WIP on main: Fix the build');
+    expect(stashLabel(stash({ branch: null, subject: 'WIP on (no branch): bbbbbbb Fix the build' }))).toBe('WIP on (no branch): Fix the build');
+    expect(stashLabel(stash({ subject: 'On main: Try a cache', message: 'Try a cache' }))).toBe('On main: Try a cache');
+    expect(stashLabel(stash({ subject: 'autostash', message: 'autostash', branch: null }))).toBe('autostash');
+  });
+
+  it('opens the stash file the URL names, else its first', () => {
+    const files = { stash: [changed('a.ts'), changed('b.ts')], 'stash-untracked': [changed('b.ts', { status: 'added' })] };
+    expect(pickStashFile(files, 'stash-untracked', 'b.ts')).toEqual({ area: 'stash-untracked', file: files['stash-untracked'][0] });
+    expect(pickStashFile(files, 'stash', 'b.ts')).toEqual({ area: 'stash', file: files.stash[1] });
+    expect(pickStashFile(files, 'stash', 'gone.ts')).toEqual({ area: 'stash', file: files.stash[0] });
+    expect(pickStashFile({ stash: [], 'stash-untracked': files['stash-untracked'] }, 'stash', undefined)).toEqual({
+      area: 'stash-untracked',
+      file: files['stash-untracked'][0],
+    });
+    expect(pickStashFile({ stash: [], 'stash-untracked': [] }, undefined, undefined)).toBeNull();
+  });
+
+  it('opens a stash file’s history where the commit it was made on has the file', () => {
+    expect(stashHistoryPath('stash', changed('a.ts'))).toBe('a.ts');
+    expect(stashHistoryPath('stash', changed('new.ts', { status: 'renamed', oldPath: 'old.ts' }))).toBe('old.ts');
+    expect(stashHistoryPath('stash', changed('a.ts', { status: 'added' }))).toBeNull();
+    expect(stashHistoryPath('stash-untracked', changed('notes.md', { status: 'added' }))).toBeNull();
   });
 });

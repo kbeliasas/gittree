@@ -1047,3 +1047,31 @@ export const ChangeDiffQuery = z.object({
   ws: z.enum(['0', '1']).default('0'),
 });
 export type ChangeDiffQuery = z.infer<typeof ChangeDiffQuery>;
+
+/**
+ * A stash (PLAN §8 "Uncommitted changes": stashes), as `git stash list` has it. Its changes are read
+ * through the commit endpoints: `sha` compared with its first parent (`base`) is what `git stash
+ * show` lists, and `untracked`, a commit of its own, holds the untracked files it saved.
+ */
+export const Stash = z.object({
+  /** Its place in the list, newest first: `stash@{index}`. */
+  index: z.number().int().nonnegative(),
+  /** The stash commit: its tree is the working tree as it was. */
+  sha: Sha,
+  /** The commit it was made on: HEAD at the time. */
+  base: Sha,
+  /** The untracked files it saved (`git stash -u` or `-a`), committed on their own; null without. */
+  untracked: Sha.nullable(),
+  /** The branch it was made on; null on a detached HEAD, or when git's description doesn't say. */
+  branch: z.string().nullable(),
+  /** The message given to `git stash push -m`, or the base commit's subject (git's "WIP on …"). */
+  message: z.string(),
+  /** git's own description: "WIP on main: 1a2b3c4 Tune the util constants", "On main: Try a cache". */
+  subject: z.string(),
+  /** When it was made, in Unix seconds. */
+  time: z.number().int(),
+});
+export type Stash = z.infer<typeof Stash>;
+
+export const StashesPayload = z.object({ stashes: z.array(Stash) });
+export type StashesPayload = z.infer<typeof StashesPayload>;

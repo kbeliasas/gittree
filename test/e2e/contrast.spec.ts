@@ -95,9 +95,17 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('region', { name: 'Diff' }).locator('[data-highlighted="typescript"]')).toBeVisible();
       await check('Changes: every group, a diff with syntax colours');
 
+      await at(`${repo('changes')}/changes?area=stash&file=src%2Fapp.ts&stash=${fixtures.repos.changes.shas['stash-wip']}`);
+      await expect(page.getByRole('region', { name: 'Diff' }).locator('[data-highlighted="typescript"]')).toBeVisible();
+      await check('Changes: an open stash');
+
       await at(`${repo('merging')}/changes?area=conflicts&file=src%2Fconfig.ts`);
       await expect(page.getByRole('region', { name: 'Diff' })).toContainText('<<<<<<< HEAD');
       await check('Changes: a merge stopped at conflicts');
+
+      await at(`${repo('merging')}/history?uncommitted=1`);
+      await expect(page.getByRole('complementary', { name: 'Uncommitted changes' })).toContainText('Merge in progress');
+      await check('History: the uncommitted changes of a merge stopped at conflicts');
 
       await at(`${repo('files')}/files`);
       await page.getByRole('searchbox', { name: 'Filter files' }).fill('help');

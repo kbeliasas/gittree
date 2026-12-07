@@ -13,7 +13,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 > blame and line history; contributors, activity, file hotspots and merge habits) work, and so do Fetch, Settings,
 > switching between repositories, the Cmd+K palette, dark mode and pages that say what's wrong, within the
 > [performance budget](#performance) on a repository of 10,000 commits. Since 1.0.0, the Changes view shows what
-> isn't committed yet. The [roadmap](#roadmap) says what v1 leaves out and what comes next.
+> isn't committed yet and what is stashed, and History shows the uncommitted changes above HEAD. The
+> [roadmap](#roadmap) says what v1 leaves out and what comes next.
 
 - [Features](#features)
 - [Requirements](#requirements)
@@ -135,7 +136,7 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/changes-dark.png">
-  <img alt="gittree's Changes view: a branch one commit ahead of its upstream, its uncommitted files grouped as staged, unstaged and untracked, and the diff of a staged rename" src="docs/screenshots/changes-light.png">
+  <img alt="gittree's Changes view: 15 changed files counted next to Changes in the left column, a branch one commit ahead of its upstream, its uncommitted files grouped as staged, unstaged and untracked, and the diff of a staged rename" src="docs/screenshots/changes-light.png">
 </picture>
 
 - **What haven't I committed yet?** The Changes view lists the working tree's uncommitted files the way
@@ -152,9 +153,15 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   file's **History** lists its commits in the Files view (a staged rename's under its old name).
 - Untracked files are read from disk, up to 4 MiB each (a bigger one is listed without its lines); the list
   shows the first 5,000, and another repository inside the working tree shows as one folder.
-- Read again whenever you come back to the tab or window, and on **Refresh**, so edits made in your editor or a
-  terminal show up; no polling, no file watching. Reading leaves the repository as it was, git's index included
-  (see [Safety and security](#safety-and-security)).
+- **Stashes** are listed under the changes, newest first. Click one to open what it saved, under it: what
+  `git stash show` lists (its changes against the commit it was made on) and the untracked files it kept
+  (`git stash -u`), each with its diff. gittree only reads them: nothing is applied, popped or dropped.
+- In **History**, an **Uncommitted changes** row sits right above HEAD's commit whenever something isn't
+  committed, joined to it by a dashed line. Select it for the same groups beside the list, and a file's diff as
+  for a commit. **Changes** in the left column shows how many files are changed, each counted once.
+- Read again whenever you come back to the tab or window, and on **Refresh**, in every view, so edits made in your
+  editor or a terminal show up; no polling, no file watching. Reading leaves the repository as it was, git's index
+  included (see [Safety and security](#safety-and-security)).
 
 ### File history & blame
 
@@ -277,8 +284,8 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   hint (see [Troubleshooting](#troubleshooting)). A fetch that runs longer than 60 seconds is stopped.
 - Work you do in a terminal or an IDE shows up too: when you come back to the tab after branches, tags or HEAD
   moved, a banner offers to reload the history, and **Refresh** checks and reloads at once. Your selection,
-  search and view stay. The Changes view reads the working tree again each time you come back, and on
-  **Refresh**.
+  search and view stay. The working tree is read again (for the Changes view, History's **Uncommitted changes**
+  row and the count next to Changes) each time you come back, and on **Refresh**.
 
 ### Repositories and settings
 
@@ -445,6 +452,9 @@ fetched, **Fetch**, **Refresh**, and the versions of gittree and git.
 11. **Follow a file.** Hover a changed file and click **History**, press ⌘P and type its name, or browse to it in
     the **Files** view's tree: the Files view lists its commits, and blame shows who last changed each line.
     Click a commit in the blame for its change.
+12. **Check what isn't committed.** When something is, an **Uncommitted changes** row sits right above HEAD's
+    commit. Select it for the changed files, grouped as in the Changes view; click one, or press Enter for the
+    first, to read its diff (j/k and Esc work as for a commit). **Changes view** opens the whole view.
 
 ### The Changes view
 
@@ -456,7 +466,10 @@ the index against HEAD; Unstaged: the working tree against the index). The diff 
 Files view. A file in Staged and in Unstaged has a diff in each: what you staged, and what you changed since.
 Above the groups are the branch, its commit (click it to select it in History), where it stands against its
 upstream, what git is in the middle of, and when the working tree was read: gittree reads it again when you come
-back to the tab and when you press **Refresh**.
+back to the tab and when you press **Refresh**. Under the groups are the **Stashes**, newest first: click one to
+list what it saved under it (its changes against the commit it was made on, then any untracked files it kept),
+and a file for its diff; j/k go on into them, and a click on the stash closes it. The number next to **Changes**
+in the left column counts the changed files, each once (hover it for the groups); it shows in every view.
 
 ### The Branches view
 
@@ -506,10 +519,12 @@ link works for the repositories gittree lists: recent ones and those in your sca
 | Parameter | Meaning |
 |---|---|
 | `sel` | Selected commit: a full or abbreviated hash (at least 4 characters). Default: HEAD |
+| `uncommitted=1` | The **Uncommitted changes** row is selected (while something is uncommitted and HEAD's commit is shown) |
 | `order=topo` | Topo order. Default: date order |
 | `focus` | Focused branch, such as `feature/login` |
 | `parent` | For a merge: compare with parent `2`, `3`, …, or `cc` for its conflict resolutions. Default: the first parent |
 | `file` | Path of the file whose diff is open |
+| `area` | With `uncommitted=1`: the file's group, `conflicts`, `staged`, `unstaged` or `untracked` |
 | `ws=1` | Ignore whitespace in the diff |
 | `q` | Search query, such as `author:alice jira:SHOP-12` |
 | `matches=hide` | Show only the commits the search matches. Default: dim the others |
@@ -524,7 +539,8 @@ The Changes view (`/r/<repo-id>/changes`) has its own:
 | Parameter | Meaning |
 |---|---|
 | `file` | Path of the file whose diff is open. Default, and when that file has no change left: the first file listed |
-| `area` | Its group: `conflicts`, `staged`, `unstaged` or `untracked` (a file can be both staged and unstaged) |
+| `area` | Its group: `conflicts`, `staged`, `unstaged` or `untracked` (a file can be both staged and unstaged); in the open stash, `stash` (what it changed) or `stash-untracked` (the untracked files it kept) |
+| `stash` | The open stash: its commit's full hash. Dropped when the stash is gone |
 | `ws=1` | Ignore whitespace in the diff |
 
 The Branches view (`/r/<repo-id>/branches`):
@@ -579,9 +595,9 @@ The Stats view (`/r/<repo-id>/stats`):
 | <kbd>↓</kbd> <kbd>↑</kbd> or <kbd>j</kbd> <kbd>k</kbd> | Next / previous commit |
 | <kbd>PageDown</kbd> <kbd>PageUp</kbd> | 20 commits down / up |
 | <kbd>Home</kbd> <kbd>End</kbd> | Top / bottom of the list |
-| <kbd>[</kbd> | First parent |
-| <kbd>]</kbd> | Child, preferring the one on the same branch line |
-| <kbd>Enter</kbd> | Open the first changed file's diff |
+| <kbd>[</kbd> | First parent; on the **Uncommitted changes** row, HEAD's commit |
+| <kbd>]</kbd> | Child, preferring the one on the same branch line; on HEAD's commit, the **Uncommitted changes** row |
+| <kbd>Enter</kbd> | Open the first changed file's diff (the **Uncommitted changes** row's too) |
 | <kbd>Esc</kbd> | Clear the branch focus |
 | <kbd>/</kbd> | Go to the search bar |
 | <kbd>n</kbd> <kbd>N</kbd> | Next / previous search match |
@@ -615,7 +631,7 @@ In the Changes view:
 
 | Key | Action |
 |---|---|
-| <kbd>j</kbd> <kbd>k</kbd> | Next / previous file, through all the groups |
+| <kbd>j</kbd> <kbd>k</kbd> | Next / previous file, through all the groups and the open stash |
 
 In the Files view:
 
@@ -703,9 +719,11 @@ jumping with <kbd>[</kbd> <kbd>]</kbd> adds a browser history entry, while stepp
 | Click **↓ 20**, **↑ 20** or **⋯ N unchanged lines** in a diff | Unfold the context around a change |
 | Click **Fetch** in the header | Fetch every remote; **Stop** ends it |
 | Click a branch or tag in the fetch result | Select the commit it points at now |
-| Click **Refresh**, or **Reload** in the "History changed" banner | Load branches, tags and HEAD again after work elsewhere; in the Changes view, read the working tree again |
+| Click **Refresh**, or **Reload** in the "History changed" banner | Load branches, tags and HEAD again after work elsewhere, and read the working tree again |
+| Click **Uncommitted changes** above HEAD's commit in History | Show the uncommitted files beside the list; a file opens its diff |
 | Click the repository's name in the header | Switch to a recent or scanned repository, or open one by its path |
 | Click **Go to…** in the header | Open the palette |
+| Click a stash in the Changes view | List what it saved under it; click it again to close it |
 | Click a commit above the Changes view's files | Select it in History: HEAD, the commit being merged, picked or reverted, or a rebase's base and the commit it stopped at |
 | Click a branch's name in the Branches view | Focus it in History |
 | Click a column header in the Branches view | Sort by that column; click again to reverse |
@@ -774,6 +792,8 @@ gittree is designed to be safe to point at any repository on your machine.
 - The Changes view reads untracked files from disk only when `git status` lists them, and only inside the working
   tree; a symlink shows where it points and is never followed. Comparing the working tree runs the repository's
   clean filters (git-lfs's, for example), as any `git status` does.
+- Stashes are read from the stash's reflog (`git log -g refs/stash`) and their files with the commands a commit's
+  use: gittree never applies, pops or drops one.
 - In a partial clone (for example `git clone --filter=blob:none`), git would download missing file contents
   whenever a command needs them. gittree turns that off (`GIT_NO_LAZY_FETCH=1`): where contents aren't stored
   locally, a commit's file list and a file's history have no line counts or renames, diffs, blame and line history
@@ -1003,7 +1023,8 @@ GITTREE_E2E_CLI="$PWD/.bench/e2e/dist/server/cli.js" pnpm exec playwright test
 
 `test/e2e/contrast.spec.ts` checks every view's colour contrast in the light and the dark theme (axe's WCAG AA
 rule). For secondary text use `text-muted`, which keeps 4.5:1 on the tints the views put text on, rather than a
-grey of your own.
+grey of your own. Coloured text on a selected row (`--selected-bg`) needs a darker shade than on white: amber-700
+falls just short there, amber-800 passes.
 
 ### Fixture repositories
 
@@ -1029,7 +1050,7 @@ tests and handy for trying things out. `pnpm fixtures` builds them into `test/fi
 | `blame` | A file changed by four people over 200 days: a rename, a merge, a function moved in from another file, one moved within it, and a reindent listed in `.git-blame-ignore-revs` |
 | `stats` | Five months of commits by four people (one under a second name, joined by `.mailmap`), with lockfile and `dist/` changes, a binary file, a rename, merges, a squash commit and an unmerged branch |
 | `sha256` | The `stats` history again in a SHA-256 repository (64-character hashes), plus a branch whose `.git-blame-ignore-revs` lists one |
-| `changes` | Uncommitted changes in every group: staged (an edit, a new file, a deletion, a rename with an edit), unstaged (an edit, a deletion, a mode change, a binary file), a file staged and then edited again, untracked text, empty, binary and symlink files; `main` one commit ahead of `origin/main` |
+| `changes` | Uncommitted changes in every group: staged (an edit, a new file, a deletion, a rename with an edit), unstaged (an edit, a deletion, a mode change, a binary file), a file staged and then edited again, untracked text, empty, binary and symlink files; `main` one commit ahead of `origin/main`; two stashes, one with untracked files (`-u`) and one made on the first commit from a branch deleted since |
 | `merging` | A merge stopped at conflicts of four kinds (both modified, both added, deleted by us, deleted by them), next to a file that merged cleanly |
 
 The fixtures folder also holds a gittree config of its own (Jira base URL `https://jira.example.com`, keys `SHOP`
@@ -1088,7 +1109,7 @@ After v1.0.0:
 | | Feature | What it brings |
 |---|---|---|
 | ✅ | Changes view | Uncommitted work as `git status` groups it (conflicts, staged, unstaged, untracked) with each file's diff, what git is in the middle of, reading again on focus and Refresh |
-| | Changes view extras | An "Uncommitted changes" row above HEAD in History, the number of changed files next to Changes, stashes |
+| ✅ | Changes view extras | An "Uncommitted changes" row right above HEAD in History, the number of changed files next to Changes, the stashes and what each saved |
 
 Not planned for v1: write actions other than fetch (checkout, branch, merge, …), comparing two arbitrary
 commits, live refresh when files change, hosting-service APIs, and repositories far beyond 10,000 commits.

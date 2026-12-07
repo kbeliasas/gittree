@@ -50,7 +50,7 @@ export const FIXTURE_NAMES = [
   'blame', // a file over 200 days: rename, merge, a function moved in from another file, a reindent in .git-blame-ignore-revs
   'stats', // five months by four people (one via .mailmap): lockfile and dist/ changes, a binary file, a rename, merges, a squash commit, an unmerged branch
   'sha256', // `stats` again in a SHA-256 repository (64-character hashes), plus a branch whose .git-blame-ignore-revs lists one
-  'changes', // uncommitted changes in every group: staged, unstaged, both, untracked (text, empty, binary, symlink, odd names); an upstream one commit behind
+  'changes', // uncommitted changes in every group: staged, unstaged, both, untracked (text, empty, binary, symlink, odd names); an upstream one commit behind; two stashes
   'merging', // a merge stopped at conflicts (both modified, both added, deleted by us and by them) next to a cleanly merged file
 ] as const;
 export type FixtureName = (typeof FIXTURE_NAMES)[number];
@@ -747,7 +747,9 @@ function buildSha256(ctx: Context): RepoBuilder {
  * file, a deletion and a rename with an edit; unstaged: an edit, a deletion, a mode change and a
  * binary edit; src/both.ts staged and then edited again; untracked: text (one file in a folder, one
  * with a space and non-ASCII letters), an empty file, binary bytes and a symlink. `origin/main` (never
- * fetched) is a commit behind main.
+ * fetched) is a commit behind main. Two stashes: stash@{1} "On feature/cache: Try a cache", made on
+ * the root commit on a branch deleted since (a staged new file and an edit); stash@{0}, git's own
+ * "WIP on main: …" on HEAD, with an edit, a staged edit and an untracked file (`-u`).
  */
 function buildChanges(ctx: Context): RepoBuilder {
   const r = init(ctx, 'changes');
@@ -772,6 +774,24 @@ function buildChanges(ctx: Context): RepoBuilder {
   r.git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
   r.git(['branch', '--quiet', '--set-upstream-to=origin/main']);
   r.commit('Tune the util constants', { by: 'bob', at: T0 + DAY, label: 'head', files: { 'src/util.ts': numberedLines('util', 9) } });
+
+  // Stashes, made before the changes below.
+  r.branch('feature/cache', r.sha('root'));
+  r.edit({
+    'src/util.ts': `${numberedLines('util', 8)}export const cacheSize = 64;\n`,
+    'src/cache.ts': 'export const cache = new Map<string, string>();\n',
+  });
+  r.git(['add', '--', 'src/cache.ts']);
+  r.stash({ by: 'alice', at: T0 + DAY + 2 * HOUR, message: 'Try a cache', label: 'stash-cache' });
+  r.switch('main');
+  r.git(['branch', '-q', '-D', 'feature/cache']);
+  r.edit({
+    'README.md': '# Changes\n\nA working tree with something in every group, and two stashes.\n',
+    'src/app.ts': numberedLines('app', 12).replace('app7 = 7', 'app7 = 70'),
+    'notes/scratch.md': '# Scratch\n\nSaved with git stash -u.\n',
+  });
+  r.git(['add', '--', 'README.md']);
+  r.stash({ by: 'bob', at: T0 + DAY + 5 * HOUR, untracked: true, label: 'stash-wip' });
 
   // Staged.
   r.edit({
@@ -947,6 +967,14 @@ class RepoBuilder {
   cherryPick(rev: string, options: { by: Person; at: number; label?: string }): void {
     this.git(['cherry-pick', rev], identity('COMMITTER', options.by, options.at));
     this.#label(options.label);
+  }
+
+  /** `git stash push`, with `message` or git's own "WIP on …"; `untracked` saves the untracked files too (-u). Records the stash under `label`. */
+  stash(options: { by: Person; at: number; message?: string; untracked?: boolean; label: string }): void {
+    const args = ['stash', 'push', '-q', ...(options.untracked ? ['--include-untracked'] : []), ...(options.message ? ['-m', options.message] : [])];
+    this.git(args, { ...identity('AUTHOR', options.by, options.at), ...identity('COMMITTER', options.by, options.at) });
+    if (this.#shas[options.label]) throw new Error(`duplicate label ${options.label} in ${this.dir}`);
+    this.#shas[options.label] = this.git(['rev-parse', 'refs/stash']);
   }
 
   /** Creates a branch at `start` (default: HEAD) and checks it out. */

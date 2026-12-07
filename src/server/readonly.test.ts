@@ -93,6 +93,8 @@ const SAMPLES: Record<string, (sample: Sample) => SampleRequest[]> = {
       const query = new URLSearchParams({ area, path, ...(old !== undefined ? { old } : {}), ...(i === 0 ? { ws: '1' } : {}) });
       return `/api/repos/${repo.id}/changes/diff?${query}`;
     }),
+  // The stash list comes from refs/stash's reflog (git log -g); its changes, from the commit endpoints.
+  'GET /api/repos/:id/stashes': ({ repo }) => [`/api/repos/${repo.id}/stashes`],
   'GET /api/repos/:id/diff': ({ repo, head, file }) =>
     head && file
       ? [`/api/repos/${repo.id}/diff?sha=${head}&path=${encodeURIComponent(file)}`, `/api/repos/${repo.id}/diff?sha=${head}&path=${encodeURIComponent(file)}&ws=1`]

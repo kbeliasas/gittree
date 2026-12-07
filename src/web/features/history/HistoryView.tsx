@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import type { ChangedFile, CompareWith, GraphOrder, GraphRef } from '../../../shared/api.ts';
+import type { ChangeArea, ChangedFile, CompareWith, GraphOrder, GraphRef } from '../../../shared/api.ts';
 import { Segmented, Toggle } from '../../components/Controls.tsx';
 import { errorMessage, ViewMessage } from '../../components/Screens.tsx';
 import { firstParent, parentCount } from '../../graph/dag.ts';
@@ -12,9 +12,10 @@ import type { GraphView } from '../../graph/view.ts';
 import { countKept, intersect } from '../../graph/views.ts';
 import { cx } from '../../lib/cx.ts';
 import { numberFormat, plural, shortSha } from '../../lib/format.ts';
-import { commitQuery, settingsQuery } from '../../lib/queries.ts';
+import { changesQuery, commitQuery, repoInfoQuery, settingsQuery } from '../../lib/queries.ts';
 import { isApplied, parseQuery, SERVER_KEYS, toggleJira, type QueryMatch, type Term } from '../../lib/query.ts';
 import type { HistorySearch } from '../../lib/search.ts';
+import { changedFileCount, listed, pick } from '../changes/selection.ts';
 import { DetailsPanel } from '../details/DetailsPanel.tsx';
 import { DiffPanel } from '../diff/DiffPanel.tsx';
 import { takeBranchesRequest, usePalette } from '../palette/store.ts';
@@ -27,6 +28,8 @@ import { adjust, picksSearch, type BranchPicks } from './branches.ts';
 import { BranchPicker } from './BranchPicker.tsx';
 import { CommitList } from './CommitList.tsx';
 import { emphasisInView, maskInView, useGraph, useHover, useShownGraph, type Emphasis, type LoadedGraph } from './state.ts';
+import { listIndexOf, viewRowAt } from './uncommitted.ts';
+import { UncommittedDetails, UncommittedDiff } from './UncommittedPanels.tsx';
 import { useHistoryViews } from './useHistoryViews.ts';
 
 const route = getRouteApi('/r/$repoId/history');
@@ -96,7 +99,9 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
 
   const update = useCallback(
     (patch: HistorySearch, replace = false) => {
-      void navigate({ search: (previous) => cleanSearch({ ...previous, ...patch }), replace });
+      // Selecting a commit leaves the "Uncommitted changes" row.
+      const leave: HistorySearch = patch.sel !== undefined ? { uncommitted: undefined, area: undefined } : {};
+      void navigate({ search: (previous) => cleanSearch({ ...previous, ...leave, ...patch }), replace });
     },
     [navigate],
   );
@@ -121,7 +126,7 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
     [model, update, selection],
   );
   const openFile = useCallback((path: string, replace = false) => update({ file: path }, replace), [update]);
-  const closeDiff = useCallback(() => update({ file: undefined }), [update]);
+  const closeDiff = useCallback(() => update({ file: undefined, area: undefined }), [update]);
   // Enter right after selecting a commit shouldn't be lost while its file list loads.
   const queryClient = useQueryClient();
   const current = useRef(selectedSha);
@@ -139,6 +144,56 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
     (path: string) => void navigate({ to: '/r/$repoId/files', params: { repoId }, search: { path, at: selectedSha === headSha ? undefined : selectedSha } }),
     [navigate, repoId, selectedSha, headSha],
   );
+  const openHeadFileHistory = useCallback((path: string) => void navigate({ to: '/r/$repoId/files', params: { repoId }, search: { path } }), [navigate, repoId]);
+
+  // PLAN §8: the "Uncommitted changes" row, right above HEAD's commit while that is in the list.
+  const bare = useQuery(repoInfoQuery(repoId)).data?.bare ?? true;
+  const changes = useQuery({ ...changesQuery(repoId), enabled: !bare });
+  const work = changes.data ?? null;
+  const workFiles = work ? changedFileCount(work) : 0;
+  const workHead = work?.head.sha ? findRow(model, work.head.sha) : -1;
+  const workAt = workFiles > 0 && workHead >= 0 ? (view.viewOf[workHead] ?? -1) : -1;
+  const workSelected = search.uncommitted === true && workAt >= 0;
+  /** The row is in the URL, and the working tree is still being read for the first time. */
+  const workPending = search.uncommitted === true && workAt < 0 && !bare && changes.isPending;
+  const workFile = workSelected && search.file !== undefined ? pick(work!, search.area, search.file) : null;
+  const selectWork = useCallback(
+    (replace = false) => {
+      // An open diff stays open: the same file if it has uncommitted changes, else the first one.
+      const keep = work && search.file !== undefined ? pick(work, undefined, search.file) : null;
+      update({ uncommitted: true, sel: undefined, parent: undefined, area: keep?.area, file: keep?.file.path }, replace);
+    },
+    [work, search.file, update],
+  );
+  const openWorkFile = useCallback((area: ChangeArea, path: string, replace = false) => update({ area, file: path }, replace), [update]);
+  // The row is gone (nothing uncommitted, or filters hide HEAD's commit): HEAD's commit is selected instead.
+  useEffect(() => {
+    if (search.uncommitted && workAt < 0 && !workPending) update({ uncommitted: undefined, area: undefined, file: undefined }, true);
+  }, [search.uncommitted, workAt, workPending, update]);
+  // The URL's file has no uncommitted change left, or moved to another group: name the one shown.
+  useEffect(() => {
+    if (workFile && (workFile.area !== search.area || workFile.file.path !== search.file)) update({ area: workFile.area, file: workFile.file.path }, true);
+  }, [workFile, search.area, search.file, update]);
+  const stepFile = useCallback(
+    (direction: 1 | -1) => {
+      if (workSelected) {
+        const all = listed(work!);
+        const index = workFile ? all.findIndex((entry) => entry.area === workFile.area && entry.file.path === workFile.file.path) : -1;
+        const next = all[index + direction];
+        if (next) openWorkFile(next.area, next.file.path, true);
+        return;
+      }
+      const index = files?.findIndex((f) => f.path === search.file) ?? -1;
+      const next = files?.[index + direction];
+      if (next) openFile(next.path, true);
+    },
+    [workSelected, work, workFile, openWorkFile, files, search.file, openFile],
+  );
+  const openFirst = useCallback(async () => {
+    if (!workSelected) return openFirstFile();
+    const first = listed(work!)[0];
+    if (first) openWorkFile(first.area, first.file.path);
+  }, [workSelected, work, openFirstFile, openWorkFile]);
 
   const merged = useMemo(
     () => (parentCount(model, selected) > 1 ? mergedCommits(model, selected, (row) => model.commits[row]!.authorTime) : null),
@@ -241,11 +296,11 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
     view,
     selected,
     select,
+    uncommitted: workAt >= 0 ? { at: workAt, selected: workSelected, select: selectWork } : null,
     clearFocus: search.focus ? () => update({ focus: undefined }) : null,
-    files,
     file: search.file ?? null,
-    openFile,
-    openFirstFile,
+    stepFile,
+    openFirstFile: openFirst,
     closeDiff,
     stepMatch: match ? stepMatch : null,
     focusSearch: () => searchInput.current?.focus(),
@@ -336,6 +391,18 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
             onSelect={select}
             onFocusRef={toggleFocus}
             onBadgeMenu={openBadgeMenu}
+            uncommitted={
+              work && workAt >= 0
+                ? {
+                    at: workAt,
+                    selected: workSelected,
+                    files: workFiles,
+                    conflicts: work.conflicts.length,
+                    operation: work.operation,
+                    onSelect: () => selectWork(),
+                  }
+                : null
+            }
           />
         )}
         {badgeMenu && (
@@ -352,7 +419,31 @@ function History(props: { repoId: string; graph: LoadedGraph; search: HistorySea
           />
         )}
       </section>
-      {diffOpen ? (
+      {workSelected || workPending ? (
+        work && workFile ? (
+          <UncommittedDiff
+            repoId={repoId}
+            payload={work}
+            readAt={changes.dataUpdatedAt}
+            failed={changes.error}
+            selected={workFile}
+            ignoreWhitespace={search.ws === true}
+            onIgnoreWhitespace={(ignore) => update({ ws: ignore ? true : undefined }, true)}
+            onClose={closeDiff}
+            onOpenFile={(area, path) => openWorkFile(area, path)}
+            onFileHistory={openHeadFileHistory}
+          />
+        ) : (
+          <UncommittedDetails
+            repoId={repoId}
+            payload={work}
+            readAt={changes.dataUpdatedAt}
+            failed={changes.error}
+            onOpenFile={(area, path) => openWorkFile(area, path)}
+            onFileHistory={openHeadFileHistory}
+          />
+        )
+      ) : diffOpen ? (
         <DiffPanel
           repoId={repoId}
           graph={graph}
@@ -406,7 +497,9 @@ function cleanSearch(search: HistorySearch): HistorySearch {
   if (search.order === 'topo') clean.order = 'topo';
   if (search.focus) clean.focus = search.focus;
   if (search.parent !== undefined) clean.parent = search.parent;
+  if (search.uncommitted) clean.uncommitted = true;
   if (search.file) clean.file = search.file;
+  if (search.area && search.uncommitted) clean.area = search.area;
   if (search.ws) clean.ws = true;
   if (search.q) clean.q = search.q;
   if (search.matches === 'hide') clean.matches = 'hide';
@@ -430,20 +523,22 @@ const PAGE_ROWS = 20;
  * through the files, and the arrow keys scroll the diff unless the commit list has the focus.
  * PLAN §8: / goes to the search bar, n / N to the next / previous match. Moves stay within the
  * commits shown; from a hidden selection they start where it would be. f and t toggle First-parent
- * and Topology only, b opens the Branches picker.
+ * and Topology only, b opens the Branches picker. The "Uncommitted changes" row is a place in the
+ * list like the commits; [ goes from it to HEAD's commit, ] from HEAD's commit to it.
  */
 function useHistoryKeys(options: {
   view: GraphView;
   /** The selected graph row. */
   selected: number;
   select(row: number, replace?: boolean): void;
+  /** The "Uncommitted changes" row: HEAD's view row, which it sits above; null when it isn't shown. */
+  uncommitted: { at: number; selected: boolean; select(replace?: boolean): void } | null;
   clearFocus: (() => void) | null;
-  /** The selected commit's changed files, once loaded. */
-  files: readonly ChangedFile[] | null;
   /** The file whose diff is open. */
   file: string | null;
-  openFile(path: string, replace?: boolean): void;
-  /** Opens the selected commit's first file, waiting for the file list if needed. */
+  /** With a diff open: the next or previous file. */
+  stepFile(direction: 1 | -1): void;
+  /** Opens the selection's first file, waiting for the commit's file list if needed. */
   openFirstFile(): Promise<void>;
   closeDiff(): void;
   /** Steps through search matches; null without a search. */
@@ -463,23 +558,36 @@ function useHistoryKeys(options: {
         return;
       }
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
-      const { view, selected, select, clearFocus, files, file, openFile, openFirstFile, closeDiff, stepMatch, focusSearch } = latest.current;
+      const { view, selected, select, uncommitted, clearFocus, file, stepFile, openFirstFile, closeDiff, stepMatch, focusSearch } = latest.current;
       const { toggleFirstParent, toggleTopology, openBranches } = latest.current;
       const count = view.dag.count;
-      const at = view.viewOf[selected] ?? -1;
+      const at = uncommitted?.selected ? -1 : (view.viewOf[selected] ?? -1);
+      const work = uncommitted?.at ?? -1;
+      const size = count + (uncommitted ? 1 : 0);
       const inList = event.target instanceof Element && event.target.closest('[data-commit-list]') !== null;
       const diffKeys = file !== null && !inList;
-      /** The commit `delta` rows away from the selection in the list. */
+      /** Selects what is at a place in the list: a commit, or the "Uncommitted changes" row. */
+      const selectAt = (index: number) => {
+        const row = viewRowAt(index, work);
+        if (row < 0) uncommitted!.select(true);
+        else select(view.rows[row]!, true);
+      };
+      /** What is `delta` places away from the selection in the list. */
       const move = (delta: number) => {
-        if (count === 0) return;
-        const base = at >= 0 ? at : firstShownAfter(view, selected) - (delta > 0 ? 1 : 0);
-        select(view.rows[Math.max(0, Math.min(count - 1, base + delta))]!, true);
+        if (size === 0) return;
+        let base: number;
+        if (uncommitted?.selected) base = work;
+        else if (at >= 0) base = listIndexOf(at, work);
+        else {
+          // A hidden selection: from where it would be, the row above HEAD's coming before HEAD's.
+          const after = firstShownAfter(view, selected);
+          base = (work >= 0 && after > work ? after + 1 : after) - (delta > 0 ? 1 : 0);
+        }
+        selectAt(Math.max(0, Math.min(size - 1, base + delta)));
       };
 
       if (file !== null && (event.key === 'j' || event.key === 'k')) {
-        const index = files?.findIndex((f) => f.path === file) ?? -1;
-        const next = files?.[index + (event.key === 'j' ? 1 : -1)];
-        if (next) openFile(next.path, true);
+        stepFile(event.key === 'j' ? 1 : -1);
         event.preventDefault();
         return;
       }
@@ -503,20 +611,28 @@ function useHistoryKeys(options: {
           move(-PAGE_ROWS);
           break;
         case 'Home':
-          if (diffKeys || count === 0) return;
-          select(view.rows[0]!, true);
+          if (diffKeys || size === 0) return;
+          selectAt(0);
           break;
         case 'End':
-          if (diffKeys || count === 0) return;
-          select(view.rows[count - 1]!, true);
+          if (diffKeys || size === 0) return;
+          selectAt(size - 1);
           break;
         case '[': {
+          if (uncommitted?.selected) {
+            select(view.rows[work]!); // HEAD's commit, right below
+            break;
+          }
           const parent = at >= 0 ? firstParent(view.dag, at) : -1;
           if (parent < 0 || parent >= count) return;
           select(view.rows[parent]!);
           break;
         }
         case ']': {
+          if (uncommitted && !uncommitted.selected && at === work) {
+            uncommitted.select(); // the uncommitted changes go on top of HEAD's commit
+            break;
+          }
           const child = at >= 0 ? childrenByLine(view.dag, view.layout.lane, at)[0] : undefined;
           if (child === undefined) return;
           select(view.rows[child]!);

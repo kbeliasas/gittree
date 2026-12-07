@@ -19,7 +19,7 @@ updated: 2026-12-07
 - **Two PRs in sequence:** (1) the view; (2) after the user merges (1), the extras taken: an "Uncommitted
   changes" row above HEAD in History (its details panel shows the same files and diffs), the changed-file count
   next to Changes in the nav, stashes listed under the changes (read through `git log -g refs/stash`, nothing
-  applied). Declined: copy as patch.
+  applied). Declined: copy as patch. How each extra works: [[changes-extras-picks]].
 - Defaults stated up front and accepted: `git status` joins the allowlist (run with `GIT_OPTIONAL_LOCKS=0`);
   untracked files' contents read from disk with a size limit and a binary check; ignored files hidden; a bare
   repository gets a "no working tree" screen.
@@ -32,4 +32,4 @@ recommended option; three of the four extras offered were taken. Sequential PRs 
 - Don't re-offer copy as patch, polling, file watching or the one-list grouping unless the user brings them up.
 - PLAN.md's Changes section states these picks; keep them in step.
 
-Related: [[product-scope]], [[polish-picks]], [[milestone-picks]]
+Related: [[changes-extras-picks]], [[product-scope]], [[polish-picks]], [[milestone-picks]]

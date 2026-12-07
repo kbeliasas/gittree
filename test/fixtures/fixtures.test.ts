@@ -204,7 +204,7 @@ describe('fixture scenarios', () => {
   // --no-optional-locks: test files share the fixtures, and a plain git status may rewrite an index.
   const status = (name: FixtureName) => git(name, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--branch', '-z').split('\0');
 
-  it('changes: staged, unstaged and untracked changes, a file in two groups, one commit ahead of origin/main', () => {
+  it('changes: staged, unstaged and untracked changes, a file in two groups, one commit ahead of origin/main, two stashes', () => {
     expect(status('changes')).toEqual([
       '## main...origin/main [ahead 1]',
       ' M assets/logo.png',
@@ -226,6 +226,15 @@ describe('fixture scenarios', () => {
       '',
     ]);
     expect(lstatSync(join(repos.changes.dir, 'readme-link')).isSymbolicLink()).toBe(true);
+    const { shas } = repos.changes;
+    expect(git('changes', 'stash', 'list', '--format=%gd %H %P')).toBe(
+      [
+        `stash@{0} ${shas['stash-wip']} ${shas.head} ${git('changes', 'rev-parse', 'stash@{0}^2')} ${git('changes', 'rev-parse', 'stash@{0}^3')}`,
+        `stash@{1} ${shas['stash-cache']} ${shas.root} ${git('changes', 'rev-parse', 'stash@{1}^2')}`,
+      ].join('\n'),
+    );
+    expect(git('changes', 'stash', 'list', '--format=%gs')).toBe(`WIP on main: ${shas.head!.slice(0, 7)} Tune the util constants\nOn feature/cache: Try a cache`);
+    expect(git('changes', 'branch', '--list', 'feature/cache')).toBe('');
   });
 
   it('merging: a merge stopped at conflicts of four kinds next to a cleanly merged file', () => {

@@ -20,7 +20,8 @@ Questions v1 answers:
 
 Added after v1, at the user's request:
 
-- *What haven't I committed yet?* → Changes view (conflicts, staged, unstaged and untracked files, with their diffs)
+- *What haven't I committed yet?* → Changes view (conflicts, staged, unstaged and untracked files, with their diffs,
+  and the stashes), an "Uncommitted changes" row above HEAD in History, a count next to Changes in the nav
 
 ## 2. Decisions
 
@@ -61,8 +62,9 @@ for repos over 10k commits.
 7. **Dig into a file.** History across renames plus blame; click a blame chunk to jump to its commit; *Blame before
    this change* walks further back.
 8. **Check uncommitted work** (after v1). The Changes view lists what `git status` would: conflicts while a merge or
-   rebase waits, then staged, unstaged and untracked files; a click shows that file's diff. It reads the working
-   tree again when the window regains focus and on Refresh.
+   rebase waits, then staged, unstaged and untracked files; a click shows that file's diff. The stashes follow, each
+   opening the files it saved. In History an "Uncommitted changes" row sits right above HEAD's commit, and the nav
+   says how many files are changed. The working tree is read again when the window regains focus and on Refresh.
 
 ## 4. Screens
 
@@ -90,6 +92,9 @@ History (home):
 - Hover a row: its branch line stays bright, everything else dims. Alt+hover: all ancestors.
 - Click a ref badge: focus that branch (its own commits highlighted, fork point marked).
 - Click a file: the right panel widens into a full diff view; Esc returns.
+- Something uncommitted: an "Uncommitted changes" row right above HEAD's commit, wherever that is in the list, joined
+  to it by a dashed line. Selected, it shows the Changes view's summary and groups on the right; a file's diff opens
+  as a commit's does (§8 Uncommitted changes).
 
 Changes (after v1, the user's request): the uncommitted files grouped as `git status` groups them on the left,
 the selected one's diff on the right:
@@ -107,12 +112,17 @@ the selected one's diff on the right:
 │   M src/util.ts               +1 │                                     │                                     │
 │ Untracked 6                      │                                     │                                     │
 │   A TODO.md                   +3 │                                     │                                     │
+│ Stashes 2                        │                                     │                                     │
+│ ▸ stash@{0} WIP on main: Tun… 1h │                                     │                                     │
+│ ▸ stash@{1} On feature/cache… 4h │                                     │                                     │
 └──────────────────────────────────┴─────────────────────────────────────┴─────────────────────────────────────┘
 ```
 
 - During a merge, rebase, cherry-pick, revert, `git am` or bisect, a note under HEAD says so, and a Conflicts group
   comes first, each file with its kind (both modified, deleted by them, …).
 - A file staged and then edited again is in Staged and in Unstaged, each with its own diff.
+- The stashes come last, newest first. One opens under itself, listing what `git stash show` lists and then the
+  untracked files it saved; a file's diff shows on the right.
 
 Branches (one row per branch: a local branch with the remote branch it tracks; `vs main` = commits ahead / behind;
 the selected branch on the right):
@@ -221,8 +231,9 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
   once when something moved (else it says "Up to date"); the banner's Reload keeps the URL, so selection, search
   and view stay, and ✕ hides it until the snapshot changes again. Only ref-dependent queries reload (repository
   summary, graph, message bodies); commits, diffs and trees are keyed by hash, searches by snapshot. Uncommitted
-  changes change without any ref moving: the Changes view reads them again when it opens, when the window
-  regains focus and on Refresh.
+  changes change without any ref moving: one read feeds the Changes view, History's "Uncommitted changes" row and
+  the count in the nav, and runs again when a view showing them opens, when the window regains focus (at most once
+  a second) and on Refresh, in every view of the repository.
 - **Compact graph payload.** Parents as row indices, authors de-duplicated, numeric timestamps: ~10k commits is
   about 1.5 MB of JSON, a few hundred KB gzipped.
 
@@ -247,6 +258,7 @@ git CLI → .git on disk   ~/.config/gittree (config.json, recents.json, server.
 | Stats input | The ref's commits, merges included: `git log --date-order --date=raw --format=%H%x00%P%x00%aN%x00%aE%x00%ad%x00%s%x00 --stdin` (the ref's commit, or every tip); the files at its tip (with every ref, the default branch's): `git ls-tree -r -z --name-only <tip>`. What each commit other than a merge changed, from the range's oldest up to the tip (the newer ones tell where renames took files), when not cached yet: `git diff-tree --stdin -r -z --root -M --numstat --format=%x01%H` in batches (50 first, then 500, two at once), cached per commit in memory and in `~/.cache/gittree/changes/<repo id>.json`; a partial clone without the contents: `--no-renames --name-only` (no lines), kept in memory only. Merges, the first-parent line and what each merge brought in come from those parents: no more git calls |
 | Uncommitted changes | `git status --porcelain=v2 -z --branch --untracked-files=all --find-renames` · line counts: `git diff --cached -M -z --numstat` (the index against HEAD) and `git diff -z --numstat` (the working tree against the index) · sizes: `git cat-file --batch-check` (HEAD's and the index's blobs) and `lstat` · untracked files: `lstat`, and read from disk to count lines up to 4 MiB each and 32 MiB per request (a NUL in the first 8000 bytes: binary); at most 5,000 listed · what is in progress: files in the worktree's git dir (`MERGE_HEAD`, `MERGE_MSG`, `rebase-merge/`, `rebase-apply/`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_START`) |
 | One uncommitted file's diff | Staged: `git diff --cached -z --raw --no-abbrev [-M] -- [<old path>] <path>`, then `git diff --cached -p -U<n> [-w] [-M] -- …` · unstaged: the file's record from `git status --porcelain=v2 -z --untracked-files=no -- <path>` (`git diff --raw` would list a file that was only touched), then `git diff -p -U<n> [-w] -- <path>` · a conflict: `git diff -p [-w] -- <path>`, a combined diff of ours and theirs against the working tree (none when a side deleted the file) · untracked: listed by `git status … -- <path>`, then read from disk (a symlink: its target) |
+| Stashes | `git for-each-ref --format=%(refname) refs/stash` (nothing: no stashes, and `git log` would fail), then `git log --walk-reflogs --format=%H%x00%P%x00%ct%x00%gs%x00 refs/stash`: the stash commit, its parents (the commit it was made on, the index's commit, and the untracked files' commit when it saved any), when it was made, and its reflog subject (`WIP on <branch>: <commit> <subject>` or `On <branch>: <message>`) · a stash's files come from the commit endpoints: the stash commit against its first parent (what `git stash show` lists), and the untracked files' commit, a root commit, against the empty tree |
 | Fetch | `git fetch --all --prune --progress` (`-c core.askPass=`, see §8) · what changed = `for-each-ref` before vs after · last fetch time = newest mtime of `FETCH_HEAD` (the worktree's, and the main worktree's: `rev-parse --git-path FETCH_HEAD --git-common-dir`) |
 
 Ahead/behind counts, "merged?", "contained in", children and merged-commit lists are computed in the browser's
@@ -272,6 +284,7 @@ complete one):
 | `GET /api/repos/:id/branches/checks?base&kind` | "Maybe merged" checks of every branch the base branch (default: the default branch) doesn't reach: per branch and tip, its own commits, how many have copies in the base, whether it changes anything, the squash commit; or `contents_missing` (a partial clone) or `failed`. Cached per snapshot and base |
 | `GET /api/repos/:id/stats?ref&since&until&excl` | NDJSON (like search): `progress` while commits are counted for the first time (done of total), then `done` with the ref's commits in the range (merges left out), each with author (by name after `.mailmap`), author time and UTC offset, and lines and files changed outside the excluded paths; plus the ref's whole history span, the branches and tags to pick from, and what the excluded paths left out; File hotspots (every changed file and folder at the tip with commits, lines, owners and the file's older names; deleted files summed up; at most 20,000 files, the busiest); Branch & merge habits (the first-parent line's commits in the range with how each landed, and its merges with what they brought in). `ref`: a branch or tag, `*` for every ref, the default branch when absent; `since`/`until`: author-date bounds in unix seconds; `excl=0` counts the excluded paths too. 404 `ref_not_found` before streaming. Finished stats are cached per refs snapshot and request |
 | `GET /api/repos/:id/changes` · `GET /api/repos/:id/changes/diff?area&path&old&ws` | HEAD, its upstream (ahead and behind, or gone), what is in progress (merge, rebase with its step, cherry-pick, revert, `git am`, bisect) and the files of each group: conflicts (with their kind), staged, unstaged, untracked (at most 5,000; `untrackedTotal` counts them all), each with status, modes, sizes and +/− · one file's diff in one group (`old`: a staged rename's old path). 404 `file_not_changed` when the file has no such change (any more), 413 `file_too_large` for an untracked file over 4 MiB, 400 `no_working_tree` for a bare repository; partial clones 409 `objects_missing` |
+| `GET /api/repos/:id/stashes` | The stashes, newest first: `stash@{n}`, the stash commit, the commit it was made on, its untracked files' commit (or none), the branch and message from the reflog subject (no branch: detached HEAD, or a subject git didn't write), when it was made. Empty when there is no `refs/stash`. The files and diffs come from `/commits/:sha?compare=1` and its file endpoint |
 | `POST /api/repos/:id/fetch` | NDJSON (like search): progress events (remote, phase, percent), then `done` (changed refs, last fetch time) or `error` (git's message, a hint, refs changed before the failure); git stops when the client disconnects. 409 `fetch_running` (one per repository) or `no_remotes` before streaming |
 | `GET` / `PUT /api/settings` · `POST /api/settings/scan-roots {path}` | config.json: scan roots, Jira and staleness thresholds (excluded paths with M7) and the file's revision · Save: validated per field (400 `invalid_settings` with `fields`), 409 `settings_changed` when the file changed since that revision, 409 `config_invalid` when it isn't a JSON object; other keys are kept · add one scan root and scan it |
 | `POST /cli/open {path}` | Only for a second `gittree` (bearer secret from server.json; browser requests refused): opens the path and answers a fresh one-time sign-in link to it |
@@ -595,9 +608,12 @@ months and days are the browser's local time, as History's `after:` / `before:` 
 
 ### Uncommitted changes (Changes view)
 
-The user's request after 1.0.0. Picks: the changed files on the left and one file's diff on the right (not every
-diff stacked on one page); groups as `git status` has them (not one list against HEAD with staged markers, nor a
-toggle); reading again when the view opens, on focus and on Refresh (no polling, no file watching).
+The user's request after 1.0.0, in two pull requests. Picks: the changed files on the left and one file's diff on
+the right (not every diff stacked on one page); groups as `git status` has them (not one list against HEAD with
+staged markers, nor a toggle); reading again when the view opens, on focus and on Refresh (no polling, no file
+watching). The second pull request's picks: History's row right above HEAD's commit (not always the top row), the
+nav counting each changed file once (not the groups added up, nor tracked files only), stashes listed like
+`git stash show` and opened under themselves in the list (not split into groups, nor shown like a commit).
 
 - **Groups.** Conflicts (while a merge, rebase, cherry-pick or revert waits; each with its kind: both modified,
   both added, deleted by us or by them, …), Staged (the index against HEAD), Unstaged (the working tree against the
@@ -612,21 +628,39 @@ toggle); reading again when the view opens, on focus and on Refresh (no polling,
   step n of m, the commit it stopped at), a cherry-pick or revert (the commit), `git am`, a bisect. Commits link to
   History.
 - **Reading again.** The list and the open diff are read when the view opens, when the window regains focus (at
-  most once a second) and on Refresh. A diff whose contents didn't change keeps its highlighting and scroll; new
-  contents start over.
-- **Selection.** The URL holds the open file (`?area=unstaged&file=src/app.ts&ws=1`). A file that moved to another
-  group (staged since) stays open there; one with no change left gives way to the first file listed. j / k step
-  through every file across the groups. A file's History opens its commits in the Files view, a staged rename's
-  under its old name; files HEAD doesn't have get none.
+  most once a second) and on Refresh. The read is shared with History's row and the count in the nav, so focus and
+  Refresh read the working tree in every view of the repository (not in a bare one). A diff whose contents didn't
+  change keeps its highlighting and scroll; new contents start over.
+- **Selection.** The URL holds the open file (`?area=unstaged&file=src/app.ts&ws=1`), and the open stash
+  (`?stash=<hash>&area=stash&file=src/app.ts`; `area=stash-untracked` for the untracked files it saved). A file
+  that moved to another group (staged since) stays open there; one with no change left gives way to the first file
+  listed. j / k step through every file across the groups. A file's History opens its commits in the Files view, a
+  staged rename's under its old name; files HEAD doesn't have get none.
 - **Read-only.** `git status` runs with `GIT_OPTIONAL_LOCKS=0` and every command with `diff.autoRefreshIndex=false`
   (§5): nothing writes `.git/index`. Untracked files are read only when `git status` lists them, and only when
   their folder resolves inside the working tree; a requested path is resolved under the working tree, and checked to
   stay there, before anything reads the disk.
 - **States.** A bare repository: "No working tree". Nothing uncommitted: says so. A partial clone: no counts where
   contents are missing; diffs answer 409 like commit diffs.
-- **Next** (a second pull request, after this one is merged): an "Uncommitted changes" row above HEAD in History,
-  the changed-file count next to Changes in the nav, and stashes under the changes (`git log -g refs/stash`,
-  nothing applied). Declined: copy as patch.
+- **Stashes.** Listed under the groups, newest first: `stash@{n}`, "WIP on <branch>: <HEAD's subject>" or "On
+  <branch>: <the message given>", and its age. A click opens one under itself (one at a time) with what `git stash show` lists, the tracked
+  changes against the commit it was made on with staged and unstaged together, then the untracked files it saved
+  (`-u`) under "Untracked". A file's diff shows on the right with the commit diff's viewer; j / k step on from the
+  working tree's files into the open stash's. A file's History opens it up to the commit the stash was made on.
+  Read with `git log -g refs/stash`: nothing is applied, popped or dropped, and stash commits stay out of the
+  History graph. A stash that's gone (dropped since) closes.
+- **History's row.** When something is uncommitted, an "Uncommitted changes" row (the number of files, the
+  conflicts, what is in progress) sits right above HEAD's commit, joined to it by a dashed line from a hollow
+  dashed node: in HEAD's lane unless another line crosses there. It scrolls with the list and goes away with HEAD's
+  commit (branch picks, First-parent, a search set to Hide); it dims with it. Selected (`?uncommitted=1`), the
+  right panel shows the Changes view's summary and groups; Enter or a click opens a file's diff as for a commit
+  (`&area=staged&file=…`; j / k through every file, Esc back), and a "Changes view" link goes there. It is a place
+  in the list like a commit: ↑ / ↓ reach it (Home too when it is the first row), `[` goes to HEAD's commit and `]`
+  from there back.
+- **Count in the nav.** Next to Changes: the changed files, each once (a file staged and edited again is one;
+  untracked files count), with the groups in its tooltip; none when nothing is uncommitted or the repository is
+  bare.
+- **Declined:** copy as patch.
 
 ### Repos, settings, fetch
 
@@ -768,8 +802,9 @@ README's screenshots from the fixtures, both with a build of their own in `.benc
   and (bare) of `people`; five months of commits by four people with lockfile and `dist/` changes, a binary file, a
   rename, merges, a squash commit and an unmerged branch (`stats`), and the same history with SHA-256 object ids plus
   a branch whose `.git-blame-ignore-revs` lists a 64-character hash (`sha256`); uncommitted changes in every group,
-  a file both staged and unstaged, a staged rename, a mode change, untracked text, empty, binary and symlink files
-  and an upstream one commit behind (`changes`); a merge stopped at conflicts of four kinds next to a cleanly merged
+  a file both staged and unstaged, a staged rename, a mode change, untracked text, empty, binary and symlink files,
+  an upstream one commit behind and two stashes, one with untracked files and one made on the first commit from a
+  branch deleted since (`changes`); a merge stopped at conflicts of four kinds next to a cleanly merged
   file (`merging`). The fixture root also holds a gittree
   config (Jira base URL and keys) that E2E runs and previews use instead of yours.
 - **Unit:** parsers; lane-layout invariants (one commit per cell, edges only between adjacent rows, main stays in
@@ -783,7 +818,8 @@ README's screenshots from the fixtures, both with a build of their own in `.benc
   processes, each with its own settings folder. Before the read-only test's snapshot, two tracked files get new
   timestamps (same contents), so a `git diff` that refreshed the index would fail it.
 - **E2E:** open fixture → hover/click → diff; search dim/hide; branch row → focus; blame → commit; stats
-  click-through; the Changes view's groups, conflicts and reading again on focus (in a copy of `changes`); empty,
+  click-through; the Changes view's groups, conflicts, stashes and reading again on focus (in a copy of `changes`),
+  History's "Uncommitted changes" row and the count in the nav; empty,
   shallow and SHA-256 repositories in every view; gittree stopped or restarted, a repository moved away, git that
   stops working (M8); colour contrast (axe's WCAG AA rule) over every view, in the light and the dark theme. Specs
   can run a build outside `dist/` (`GITTREE_E2E_CLI`), so a run doesn't replace the files under a gittree that's
@@ -817,7 +853,7 @@ After v1:
 
 | # | Milestone | Delivers | Size |
 |---|---|---|---|
-| — | Changes view | The user's request after 1.0.0. Two pull requests in sequence: (1) the Changes view: conflicts, staged, unstaged and untracked files with their diffs, what is in progress, reading again on focus and Refresh, j / k, a palette entry — **done**; (2) the extras taken: an "Uncommitted changes" row in History, the changed-file count in the nav, stashes | M |
+| — | Changes view — **done** | The user's request after 1.0.0. Two pull requests in sequence: (1) the Changes view: conflicts, staged, unstaged and untracked files with their diffs, what is in progress, reading again on focus and Refresh, j / k, a palette entry — **done**; (2) the extras taken: an "Uncommitted changes" row right above HEAD in History, the changed-file count in the nav, the stashes (listed like `git stash show`, opened under themselves) — **done** | M |
 
 First usable version after **M2**: browse the topology, inspect commits and diffs. M3–M7 can be reordered (for
 example, stats before search).

@@ -15,6 +15,7 @@ import {
   RepoInfo,
   ReposResponse,
   SettingsResponse,
+  StashesPayload,
   TreePayload,
   type ChangeArea,
   type CompareWith,
@@ -142,17 +143,26 @@ export function reloadRepo(client: QueryClient, repoId: string): Promise<void> {
   ).then(() => undefined);
 }
 
-/** The Changes view's list and diffs: invalidating it reads the working tree again. */
+/** The Changes view's list, diffs and stashes (and the nav count): invalidating it reads the working tree again. */
 export const changesKey = (repoId: string) => ['changes', repoId];
 
 /**
- * The working tree's uncommitted changes (PLAN §8 Changes view). They change without any ref
- * moving: read again whenever the view opens, the window regains focus, and on Refresh.
+ * The working tree's uncommitted changes (PLAN §8 Changes view), behind the Changes view, History's
+ * "Uncommitted changes" row and the nav count. They change without any ref moving: read again
+ * whenever a view that shows them opens, the window regains focus, and on Refresh.
  */
 export const changesQuery = (repoId: string) =>
   queryOptions({
     queryKey: [...changesKey(repoId), 'list'],
     queryFn: ({ signal }) => getJson(`/api/repos/${repoId}/changes`, ChangesPayload, signal),
+    staleTime: 0,
+  });
+
+/** The stashes, newest first (PLAN §8 Changes view): read again with the working tree. */
+export const stashesQuery = (repoId: string) =>
+  queryOptions({
+    queryKey: [...changesKey(repoId), 'stashes'],
+    queryFn: ({ signal }) => getJson(`/api/repos/${repoId}/stashes`, StashesPayload, signal),
     staleTime: 0,
   });
 
