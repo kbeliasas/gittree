@@ -20,4 +20,4 @@
 - [server-search-git](server-search-git.md) — path:/content:/regex: via diff-tree --stdin: echoed ids, -c merge headers, :(glob) needs literal off, -S/-G -i, bad regex, partial 409. tags: search, diff-tree, pickaxe, glob, pathspec
 - [fetch-git](fetch-git.md) — git fetch under gittree: FETCH_HEAD per worktree/always rewritten, stdout vs stderr, --all w/o remotes, hanging-SSH tests. tags: fetch, FETCH_HEAD, test
 - [repos-and-instance](repos-and-instance.md) — config.json/recents.json/server.json, the stats cache folder, single-instance hand-off, --new and XDG_CACHE_HOME for E2E/previews, scratch folders. tags: single-instance, recents, settings, e2e, cache
-- [code-scanning](code-scanning.md) — CodeQL default setup on PRs; typed-path path-injection alerts dismissed as won't fix (user's call); no /x+$/ regexes on request input. tags: codeql, security, redos, alerts
+- [code-scanning](code-scanning.md) — CodeQL default setup on PRs; path-injection: typed repo paths dismissed as won't fix, in-repo paths fixed with resolve + startsWith; no /x+$/ on request input. tags: codeql, security, redos, alerts
