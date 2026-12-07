@@ -620,7 +620,8 @@ toggle); reading again when the view opens, on focus and on Refresh (no polling,
   under its old name; files HEAD doesn't have get none.
 - **Read-only.** `git status` runs with `GIT_OPTIONAL_LOCKS=0` and every command with `diff.autoRefreshIndex=false`
   (§5): nothing writes `.git/index`. Untracked files are read only when `git status` lists them, and only when
-  their folder resolves inside the working tree.
+  their folder resolves inside the working tree; a requested path is resolved under the working tree, and checked to
+  stay there, before anything reads the disk.
 - **States.** A bare repository: "No working tree". Nothing uncommitted: says so. A partial clone: no counts where
   contents are missing; diffs answer 409 like commit diffs.
 - **Next** (a second pull request, after this one is merged): an "Uncommitted changes" row above HEAD in History,

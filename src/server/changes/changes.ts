@@ -1,5 +1,5 @@
 import { lstat, readFile, readlink, realpath } from 'node:fs/promises';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 
 import {
   MAX_UNTRACKED_BYTES,
@@ -258,6 +258,17 @@ function setSizes(file: WorkingFile, oldSize: number | undefined, newSize: numbe
   if (newSize !== undefined && file.newMode !== ZERO_MODE) file.newSize = newSize;
 }
 
+/**
+ * Where a requested path is on disk, checked to be inside the working tree before anything reads it.
+ * RepoPath already turns away `..` and absolute paths, and only paths git lists get this far; this
+ * holds whatever the platform's separators are (a backslash is one on Windows).
+ */
+function inWorkTree(repo: Repo, path: string): string {
+  const full = resolve(repo.path, path);
+  if (!full.startsWith(repo.path + sep)) throw new HttpError(404, 'file_not_changed', `${path} isn't in the working tree.`);
+  return full;
+}
+
 /** A file's size on disk (a symlink's: its target's length, as git stores it); undefined when it isn't there. */
 async function diskSize(path: string): Promise<number | undefined> {
   try {
@@ -343,7 +354,7 @@ async function trackedDiff(git: GitRunner, repo: Repo, request: ChangeDiffReques
 
   const sizes = await readSizes(git, repo, [sizeable(change.oldMode, change.oldObject), ...(staged ? [sizeable(change.newMode, change.newObject)] : [])], signal);
   const oldSize = sizes.get(change.oldObject) ?? 0;
-  const newSize = staged ? (sizes.get(change.newObject) ?? 0) : ((await diskSize(join(repo.path, path))) ?? 0);
+  const newSize = staged ? (sizes.get(change.newObject) ?? 0) : ((await diskSize(inWorkTree(repo, path))) ?? 0);
   const fullContext = oldSize <= maxBytes && newSize <= maxBytes;
   // A file of n bytes has at most n + 1 lines, so this much context always yields a single hunk.
   const context = fullContext ? Math.max(oldSize, newSize) + 1 : 3;
@@ -431,7 +442,7 @@ async function untrackedDiff(git: GitRunner, repo: Repo, path: string, signal?: 
   const added = { path, status: 'added' as const, fullContext: true, columns: 1 };
   if (listed.path.endsWith('/')) return { ...added, hunks: [] }; // another repository: no lines
 
-  const full = join(repo.path, path);
+  const full = inWorkTree(repo, path);
   let content: Buffer;
   try {
     // The folders on the way are real folders inside the work tree (git doesn't list files behind a symlink).
