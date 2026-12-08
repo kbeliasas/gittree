@@ -23,11 +23,19 @@ const subjects = (rows: Locator) =>
       .sort((a, b) => Number(a.getAttribute('data-row')) - Number(b.getAttribute('data-row')))
       .map((r) => r.querySelector('span.truncate:not([data-badge])')?.textContent),
   );
+/** The Tickets list's rows: key, commit count, age of the latest commit. */
+const ticketRows = () =>
+  page
+    .getByRole('group', { name: 'Jira tickets' })
+    .getByRole('button')
+    .evaluateAll((buttons) => buttons.map((b) => [...b.querySelectorAll('span:not([aria-hidden])')].map((s) => s.textContent).join(' ')));
 
 test.beforeAll(async ({ browser }) => {
   gittree = await startGittree(fixtures.repos.merges.dir);
   context = await browser.newContext();
   page = await context.newPage();
+  // Ages are relative to the fixture's "now" (its newest commit is more than six months older).
+  await page.clock.setFixedTime(new Date(fixtures.now * 1000));
   await page.goto(gittree.authUrl);
   await expect(page).toHaveURL(/\/r\/[0-9a-f]{12}\/history$/);
   historyUrl = page.url();
@@ -152,11 +160,12 @@ test('searches message bodies, hash prefixes and ref names', async () => {
   await expect.poll(() => subjects(litRows())).toEqual(['Release 1.1.0', "Merge branch 'feature/SHOP-12-login'"]);
 });
 
-test('the ticket list toggles jira: terms, counting branch commits too', async () => {
+test('the ticket list toggles jira: terms, newest first, counting branch commits too', async () => {
   await page.goto(historyUrl);
   await page.getByRole('button', { name: /^Tickets/ }).click();
   const tickets = page.getByRole('group', { name: 'Jira tickets' });
-  await expect(tickets.getByRole('button')).toHaveText(['✓SHOP-123', '✓SHOP-153', '✓SHOP-202']);
+  // SHOP-20's branch is still open; SHOP-15 landed after SHOP-12, though both have three commits.
+  await expect.poll(ticketRows).toEqual(['SHOP-20 2 6mo', 'SHOP-15 3 6mo', 'SHOP-12 3 6mo']);
   await tickets.getByRole('button', { name: /SHOP-15/ }).click();
   await expect.poll(query).toBe('jira:SHOP-15');
   await expect(tickets.getByRole('button', { name: /SHOP-15/ })).toHaveAttribute('aria-pressed', 'true');

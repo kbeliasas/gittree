@@ -1,4 +1,5 @@
 import type { RefKind } from '../../shared/api.ts';
+import { shortAge } from './format.ts';
 import type { JiraMatcher } from './jira.ts';
 
 /**
@@ -352,6 +353,45 @@ export function termAt(terms: readonly Term[], caret: number): Pick<Term, 'start
 }
 
 // ---------------------------------------------------------------------------
+// Tickets
+
+/** A Jira key in the loaded history, for the Tickets list and `jira:` suggestions. */
+export interface Ticket {
+  key: string;
+  /** Commits that mention it, or whose branch name does. */
+  commits: number;
+  /** Author date of the newest of those commits (unix seconds): the date the History list shows. */
+  latest: number;
+}
+
+/** The Jira keys in the index with their commit counts, newest first. */
+export function listTickets(index: Pick<SearchIndex, 'jira' | 'authorTime'>): Ticket[] {
+  const tickets = new Map<string, Ticket>();
+  for (let row = 0; row < index.jira.length; row++) {
+    const keys = index.jira[row];
+    if (!keys) continue;
+    const time = index.authorTime[row]!;
+    for (const key of keys) {
+      const ticket = tickets.get(key);
+      if (!ticket) tickets.set(key, { key, commits: 1, latest: time });
+      else {
+        ticket.commits++;
+        ticket.latest = Math.max(ticket.latest, time);
+      }
+    }
+  }
+  return [...tickets.values()].sort(newestFirst);
+}
+
+/**
+ * By latest commit, newest first, whatever the history's order (Topology order doesn't follow
+ * dates); on the same date, the higher issue number first (SHOP-20 before SHOP-3).
+ */
+function newestFirst(a: Ticket, b: Ticket): number {
+  return b.latest - a.latest || b.key.localeCompare(a.key, undefined, { numeric: true });
+}
+
+// ---------------------------------------------------------------------------
 // Suggestions
 
 export interface Suggestion {
@@ -364,7 +404,7 @@ export interface Suggestion {
 export interface SuggestionSource {
   authors: ReadonlyArray<{ name: string; email: string; commits: number }>;
   refs: ReadonlyArray<{ name: string; kind: RefKind }>;
-  jira: ReadonlyArray<{ key: string; commits: number }>;
+  jira: readonly Ticket[];
   /** Files at HEAD, for `path:`; null until loaded. */
   paths: readonly string[] | null;
 }
@@ -427,8 +467,11 @@ export function pathSuggestions(typed: string, paths: readonly string[]): Array<
     .map((path) => ({ path, folder: false }));
 }
 
-/** Completions for the term at the caret: key names, then values (authors, refs, Jira keys, dates, paths). */
-export function suggest(query: string, caret: number, source: SuggestionSource): Suggestions {
+/**
+ * Completions for the term at the caret: key names, then values (authors, refs, Jira keys, dates, paths).
+ * `now` dates the Jira keys' latest commits.
+ */
+export function suggest(query: string, caret: number, source: SuggestionSource, now = new Date()): Suggestions {
   const terms = parseQuery(query);
   const { start, end } = termAt(terms, caret);
   const none = { items: [], start, end };
@@ -472,8 +515,12 @@ export function suggest(query: string, caret: number, source: SuggestionSource):
     case 'jira':
       items = source.jira
         .filter((j) => j.key.toLowerCase().includes(partial))
-        .sort((a, b) => b.commits - a.commits || a.key.localeCompare(b.key, undefined, { numeric: true }))
-        .map((j) => ({ label: j.key, detail: `${j.commits} commit${j.commits === 1 ? '' : 's'}`, insert: value(j.key) }));
+        .sort(newestFirst)
+        .map((j) => ({
+          label: j.key,
+          detail: `${j.commits} commit${j.commits === 1 ? '' : 's'} · ${shortAge(j.latest, now.getTime() / 1000)}`,
+          insert: value(j.key),
+        }));
       break;
     case 'merges':
       items = [
