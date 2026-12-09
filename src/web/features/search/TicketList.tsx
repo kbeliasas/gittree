@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { cx } from '../../lib/cx.ts';
+import { dateTime, plural, shortAge } from '../../lib/format.ts';
 import { jiraUrl } from '../../lib/jira.ts';
-import type { Term } from '../../lib/query.ts';
-import type { Ticket } from './useSearch.ts';
+import type { Term, Ticket } from '../../lib/query.ts';
 
 interface TicketListProps {
   tickets: readonly Ticket[];
@@ -16,7 +16,10 @@ interface TicketListProps {
   onOpen(): void;
 }
 
-/** PLAN §8's ticket facet: the Jira keys in the loaded history with their commit counts; a pick toggles `jira:KEY`. */
+/**
+ * PLAN §8's ticket facet: the Jira keys in the loaded history, newest first, with their commit counts and the
+ * age of their latest commit; a pick toggles `jira:KEY`.
+ */
 export function TicketList({ tickets, terms, jiraBase, loading, onToggle, onOpen }: TicketListProps) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -53,7 +56,7 @@ export function TicketList({ tickets, terms, jiraBase, loading, onToggle, onOpen
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        title="Jira issues in this history"
+        title="Jira issues in this history, newest first"
         className={cx(
           'flex h-7 items-center gap-1 rounded border px-2 text-xs',
           open || searched.size > 0
@@ -90,7 +93,12 @@ export function TicketList({ tickets, terms, jiraBase, loading, onToggle, onOpen
                       ✓
                     </span>
                     <span className="flex-1 truncate font-mono">{ticket.key}</span>
-                    <span className="text-muted tabular-nums">{ticket.commits}</span>
+                    <span className="text-muted tabular-nums" title={plural(ticket.commits, 'commit')}>
+                      {ticket.commits}
+                    </span>
+                    <span className="w-8 text-right text-muted tabular-nums" title={`Latest commit: ${dateTime(ticket.latest)}`}>
+                      {shortAge(ticket.latest)}
+                    </span>
                   </button>
                   {jiraBase && (
                     <a

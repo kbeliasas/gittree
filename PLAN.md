@@ -407,9 +407,9 @@ cursor from an older snapshot gets `409 snapshot_changed`.
   `2w`, `6m`, `1y`). `ref:` matches refs at the commit, `*`/`?` wildcards, `origin/x` also as `x`. `jira:KEY` (or a
   whole project, `jira:SHOP`) matches keys in the message and in the name of the commit's branch line, so a
   branch's commits count for its ticket.
-- Suggestions: token names, authors (by commit count), branches and tags, Jira keys, dates. Tab completes, Enter
-  jumps to the first match, Esc closes. A **Tickets** list shows the Jira keys with commit counts and toggles
-  `jira:KEY`.
+- Suggestions: token names, authors (by commit count), branches and tags, Jira keys (newest first), dates. Tab
+  completes, Enter jumps to the first match, Esc closes. A **Tickets** list shows the Jira keys newest first (by
+  the author date of their latest commit), with commit counts and that commit's age, and toggles `jira:KEY`.
 - Instant, in the browser (an index built once per graph and message set; a query over 10k commits takes a few
   ms): text, author, dates, refs, Jira, merges. Message bodies come from `GET /api/repos/:id/messages`, loaded the
   first time the search is used.
@@ -598,7 +598,7 @@ months and days are the browser's local time, as History's `after:` / `before:` 
 
 - Settings: Jira base URL and project keys (e.g. `SHOP, OPS`). Keys in subjects, bodies and branch names
   (`feature/SHOP-123-login`) link to `<base>/browse/SHOP-123`.
-- `jira:SHOP-123` highlights every commit and branch for a ticket; a ticket facet lists keys with commit counts.
+- `jira:SHOP-123` highlights every commit and branch for a ticket; a ticket facet lists keys, newest first, with commit counts.
 - Known project keys avoid false positives like `UTF-8`, `SHA-256`, `ISO-8601`; with none configured, a generic
   pattern with a deny-list is used.
 - No Jira API calls in v1 (no tokens needed); issue titles and status could come later.

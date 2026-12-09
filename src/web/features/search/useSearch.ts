@@ -7,6 +7,7 @@ import { jiraMatcher } from '../../lib/jira.ts';
 import { messagesQuery, settingsQuery, treeQuery } from '../../lib/queries.ts';
 import {
   buildSearchIndex,
+  listTickets,
   matchQuery,
   parseQuery,
   SERVER_KEYS,
@@ -14,15 +15,10 @@ import {
   type QueryMatch,
   type SuggestionSource,
   type Term,
+  type Ticket,
 } from '../../lib/query.ts';
 import type { LoadedGraph } from '../history/state.ts';
 import { useServerSearch, type ServerSearch } from './useServerSearch.ts';
-
-export interface Ticket {
-  key: string;
-  /** Commits that mention it, or whose branch name does. */
-  commits: number;
-}
 
 export interface SearchResult {
   /** The query's terms; server terms that failed carry their error. */
@@ -34,7 +30,7 @@ export interface SearchResult {
   /** Why the bodies couldn't load, if they couldn't; subjects are still searched. */
   bodiesError: string | null;
   suggestions: SuggestionSource;
-  /** Jira keys in the loaded history, most commits first. */
+  /** Jira keys in the loaded history, newest first (by their latest commit). */
   tickets: Ticket[];
   /** Runs another query against the same commits (for Enter, before the URL has the new query). */
   matchFor(query: string): QueryMatch | null;
@@ -92,13 +88,7 @@ export function useSearch(repoId: string, graph: LoadedGraph, query: string, wan
   );
   const match = useMemo(() => matchQuery(terms, index, new Date(), serverRows), [terms, index, serverRows]);
 
-  const tickets = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const keys of index.jira) for (const key of keys ?? []) counts.set(key, (counts.get(key) ?? 0) + 1);
-    return [...counts]
-      .map(([key, commits]) => ({ key, commits }))
-      .sort((a, b) => b.commits - a.commits || a.key.localeCompare(b.key, undefined, { numeric: true }));
-  }, [index]);
+  const tickets = useMemo(() => listTickets(index), [index]);
 
   const suggestions = useMemo((): SuggestionSource => {
     const commits = new Array<number>(model.payload.authors.length).fill(0);

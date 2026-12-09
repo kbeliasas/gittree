@@ -1,9 +1,9 @@
 ---
 name: milestone-picks
-description: What the user picked, added and declined at the start of each milestone (M2, M3 incl. its three-PR split, M4 incl. its three-PR split, part 2's switcher and part 3's palette), beyond PLAN's original list
-keywords: [m2, m3, m4, picks, extras, declined, search, glob, first-parent, branches, picker, topology, keys, badge-menu, pr-split, fetch, settings, palette, recents, scan-roots, switcher, home-page, suggestions, cmd-k, recent-picks]
-source: user's answers at the start of M2 (2026-11-27), M3 (2026-11-27), M3 part 3 (2026-11-30), M4 (2026-11-30), M4 part 2 and part 3 (2026-11-30)
-updated: 2026-11-30
+description: What the user picked, added and declined at the start of each milestone (M2, M3 incl. its three-PR split, M4 incl. its three-PR split, part 2's switcher and part 3's palette), beyond PLAN's original list, plus the Tickets list's newest-first order
+keywords: [m2, m3, m4, picks, extras, declined, search, glob, first-parent, branches, picker, topology, keys, badge-menu, pr-split, fetch, settings, palette, recents, scan-roots, switcher, home-page, suggestions, cmd-k, recent-picks, tickets, jira, order, newest-first]
+source: user's answers at the start of M2 (2026-11-27), M3 (2026-11-27), M3 part 3 (2026-11-30), M4 (2026-11-30), M4 part 2 and part 3 (2026-11-30); Tickets order (2026-12-07)
+updated: 2026-12-07
 ---
 
 ### Rule / Fact
@@ -18,6 +18,9 @@ updated: 2026-11-30
 - **M3 part 3:** Branches picker = presets (All, Local + origin, Local, Current) + Tags switch + filterable
   checklist; Topology only shows `+N` fold counts; extras taken: keys (f, t, b), right-click badge menu (Focus /
   Show only / Hide), "N of M commits shown".
+- **Tickets list order (after v1):** newest first by the author date of each key's latest commit (ties: higher
+  issue number first), each row showing that commit's age; `jira:` suggestions use the same order. Declined:
+  first-mention order, issue-number order, a Newest / Most commits switch.
 - **M4** lands as three PRs in sequence, each after the previous merge: (1) Fetch with progress + "history changed"
   banner; (2) Settings view, recents, scan roots, repo switcher, single instance; (3) Cmd+K palette. Settings view
   edits only Jira + scan roots (thresholds come with M5, excluded paths with M7; no per-repo overrides). Palette is

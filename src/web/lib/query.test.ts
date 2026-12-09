@@ -6,6 +6,7 @@ import {
   addTerm,
   buildSearchIndex,
   isApplied,
+  listTickets,
   matchQuery,
   parseDateBound,
   parseQuery,
@@ -253,6 +254,26 @@ describe('editing helpers', () => {
   });
 });
 
+describe('listTickets', () => {
+  it('counts the commits of each Jira key, the key with the newest commit first', () => {
+    expect(listTickets(index())).toEqual([
+      { key: 'SHOP-20', commits: 1, latest: T + 14 * DAY },
+      { key: 'SHOP-15', commits: 2, latest: T + 12 * DAY },
+      { key: 'OPS-7', commits: 1, latest: T + 3 * DAY },
+    ]);
+  });
+
+  it('takes the newest commit in any row order; on the same date, the higher issue number first', () => {
+    // Topology order: a newer commit can sit below an older one.
+    const jira = [['SHOP-3'], ['SHOP-3', 'SHOP-20'], undefined, ['OPS-7'], ['OPS-7']];
+    expect(listTickets({ jira, authorTime: [100, 300, 600, 200, 500] })).toEqual([
+      { key: 'OPS-7', commits: 2, latest: 500 },
+      { key: 'SHOP-20', commits: 1, latest: 300 },
+      { key: 'SHOP-3', commits: 2, latest: 300 },
+    ]);
+  });
+});
+
 describe('suggest', () => {
   const source: SuggestionSource = {
     authors: [
@@ -266,9 +287,9 @@ describe('suggest', () => {
       { name: 'feature/x', kind: 'local' },
     ],
     jira: [
-      { key: 'SHOP-2', commits: 1 },
-      { key: 'SHOP-10', commits: 3 },
-      { key: 'SHOP-1', commits: 1 },
+      { key: 'SHOP-2', commits: 1, latest: T + 9 * DAY },
+      { key: 'SHOP-10', commits: 3, latest: T + 2 * DAY },
+      { key: 'SHOP-1', commits: 1, latest: T + 18 * DAY },
     ],
     paths: ['README.md', 'docs/guide.md', 'src/api/login.ts', 'src/api/session.ts', 'src/app.ts', 'with space/file.txt'],
   };
@@ -283,7 +304,7 @@ describe('suggest', () => {
     expect(labels('login ')).toEqual([]); // nothing between terms
   });
 
-  it('completes authors (most commits first), refs (branches first) and Jira keys', () => {
+  it('completes authors (most commits first), refs (branches first) and Jira keys (newest first)', () => {
     expect(labels('author:')).toEqual(['Alice Smith', 'Bob Jones', 'Carol Nguyen']);
     expect(suggest('x author:car', 12, source)).toEqual({
       items: [{ label: 'Carol Nguyen', detail: 'carol@example.com · 1 commit', insert: 'author:"Carol Nguyen" ' }],
@@ -292,8 +313,11 @@ describe('suggest', () => {
     });
     expect(labels('author:"ali')).toEqual(['Alice Smith']);
     expect(labels('ref:')).toEqual(['feature/x', 'origin/feature/x', 'v1.1.0']);
-    expect(labels('jira:shop-1')).toEqual(['SHOP-10', 'SHOP-1']);
-    expect(suggest('-jira:SHOP-1', 12, source).items[0]?.insert).toBe('-jira:SHOP-10 ');
+    expect(labels('jira:shop-')).toEqual(['SHOP-1', 'SHOP-2', 'SHOP-10']);
+    expect(suggest('-jira:SHOP-1', 12, source, NOW).items).toEqual([
+      { label: 'SHOP-1', detail: '1 commit · 2d', insert: '-jira:SHOP-1 ' },
+      { label: 'SHOP-10', detail: '3 commits · 18d', insert: '-jira:SHOP-10 ' },
+    ]);
   });
 
   it('offers merges values and date shortcuts', () => {

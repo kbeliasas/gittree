@@ -84,12 +84,13 @@ diffs in your browser. It runs on your own machine, only reads your repository, 
   value (`author:alice author:bob`).
 - **Matches: Dim** keeps the whole graph and dims the other commits; **Hide** shows only the matches, laid out on
   their own and linked through the commits in between.
-- Suggestions complete token names, authors (most commits first), branches and tags, Jira keys, dates, and the
-  files and folders at HEAD for `path:`. <kbd>Enter</kbd> jumps to the first match, and <kbd>n</kbd> / <kbd>N</kbd>
+- Suggestions complete token names, authors (most commits first), branches and tags, Jira keys (newest first),
+  dates, and the files and folders at HEAD for `path:`. <kbd>Enter</kbd> jumps to the first match, and <kbd>n</kbd> / <kbd>N</kbd>
   step through the matches.
 - Outside the bar, the query shows as chips: click one to edit it, ✕ to remove it. Terms that can't be used are
   marked in red and left out of the search.
-- **Tickets** lists the Jira issues in the history with their commit counts; pick one to search for it.
+- **Tickets** lists the Jira issues in the history, newest first, with their commit counts and the age of their
+  latest commit; pick one to search for it.
 - `path:`, `content:` and `regex:` look at each commit's own changes, so a merge only counts for `path:` when it
   changed the file itself (resolving a conflict, say), and `content:` / `regex:` don't search merges. git answers
   them on the server: matches light up as they're found, with progress and a **Stop** button that keeps what was
